@@ -45,7 +45,25 @@ Uma partida é um JSON puro (`Game`). O servidor, ou `local.ts`, passa a hora e 
 | `step(game, event, env)` | A única forma de mudar a partida. Eventos: ação de um jogador, presença, saída, relógio |
 | `wakeAt(game)` | Quando mandar o próximo evento de relógio |
 | `viewFor(game, jogador)` | O que aquele jogador pode ver. **É a única coisa que pode ir ao navegador** |
-| `aim(view, level, sorteio)` | Onde o computador atira. Recebe a mesma visão que uma pessoa, então não trapaceia |
+| `decide(view, level, sorteio)` | O que o computador faz agora: posiciona, escolhe carta, joga carta ou atira (`aim`). Recebe a mesma visão que uma pessoa, então não trapaceia |
+
+### Cartas especiais
+
+Modo opcional: `settings.cards: 1`. As regras de cada uma estão em [`cards.ts`](packages/rules/src/cards.ts), e a origem delas na [pesquisa](https://claude.ai/artifact/JKXB6jSLfAoqVyNvwGSoe4).
+
+| Carta | O que faz | Gasta o tiro? |
+|---|---|---|
+| `mirror`, Espelho | Escondido na sua água. Um tiro ali mostra a você o 3 × 3 em volta da mesma casa do adversário | Não |
+| `mines`, Minas | Duas, escondidas na sua água. Quem atira em uma perde a próxima vez | Não |
+| `manoeuvre`, Manobra | Um navio atingido uma única vez vai para outro lugar, consertado. O acerto antigo vira água | Sim |
+| `sonar`, Sonar | Mostra um 2 × 2 do adversário | Sim |
+| `salvo`, Salva | Um tiro a mais nesta vez | Não |
+
+- A cada 5 tiros na água, `view.cards.offer` traz duas cartas, e a ação `pick` fica com uma ou recusa. Dá para escolher a qualquer momento, também na vez do outro. A mão tem no máximo 2.
+- A ação `card` joga uma, antes do primeiro tiro da vez (`view.turn.mayPlay`).
+- `seas[x].seen` são as casas mostradas sem tiro. `old`: um navio mudou de lugar depois, então pode não ser mais assim.
+- `seas[x].traps`: no seu mar, todas as suas; no do adversário, só as que já levaram tiro.
+- `canHide`, `manoeuvresFor` e `squareAt` dizem à tela onde cada carta pode ir.
 
 `moves`, na visão, conta o que acabou de acontecer. As animações não dependem dele: comparam a visão nova com a que está na mesa, porque uma visão pode se perder sem sinal.
 
@@ -59,3 +77,6 @@ Uma partida é um JSON puro (`Game`). O servidor, ou `local.ts`, passa a hora e 
 - Um ausente atira sozinho, assim, após 5 s (a sala espera 60 s sem sinal antes de contar alguém como ausente). Com os dois ausentes, a partida para.
 - Quem é tirado da sala durante a partida perde. Ninguém assiste: a sala tem dois lugares.
 - No fim, as duas frotas aparecem.
+- Cartas: o adversário só sabe que você jogou uma e se algo foi escondido, não qual nem onde. Na Manobra, ele sabe também qual acerto virou água.
+- Duas minas na mesma vez custam uma vez só. Quem acerta uma mina no primeiro tiro da Salva ainda dá o segundo.
+- Cartas não aumentam o tempo da vez. O segundo tiro da Salva tem um relógio novo.
