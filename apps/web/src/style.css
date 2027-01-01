@@ -84,7 +84,34 @@ button:disabled { cursor: default; opacity: .55; }
 .shout.lost { color: #ff5a4c; text-shadow: 0 3px 0 #8e1510, 0 6px 0 #8e1510, 0 11px 0 #0b2b6b; }
 @keyframes shout { 0% { opacity: 0; scale: .3; rotate: -7deg; } 14% { opacity: 1; scale: 1.14; rotate: -4deg; } 24%, 78% { opacity: 1; scale: 1; rotate: -4deg; } 100% { opacity: 0; scale: 1.05; rotate: -4deg; } }
 
-dialog { width: min(360px, calc(100% - 32px)); padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: inherit; box-shadow: inset 0 2px 0 #ffffff33, 0 6px 0 #0a2a63; }
+/* The special cards. */
+.art { display: block; flex: none; width: 48px; height: 48px; }
+.link { justify-self: start; min-height: 36px; padding: 0; background: none; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
+.link:active:not(:disabled) { box-shadow: none; }
+.controls { display: grid; gap: 12px; }
+.hand { display: flex; gap: 8px; }
+.hand > * { flex: 1; }
+.chip { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; background: #e9edf5; color: #0c2554; font-weight: 800; --edge: #8b95a5; }
+.chip .art { width: 32px; height: 32px; }
+.chip.new { --edge: #b87f00; background: #ffcb1f; color: #3b2600; animation: nudge 1.6s infinite; }
+@keyframes nudge { 0%, 70%, 100% { rotate: 0deg; scale: 1; } 78% { rotate: -2.5deg; scale: 1.05; } 88% { rotate: 2.5deg; scale: 1.05; } }
+.next { min-height: 48px; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 14px; background: #0a2a63; }
+.next i { display: flex; gap: 5px; }
+.next b { width: 11px; height: 11px; border-radius: 50%; background: #1d4a9c; }
+.next b.on { background: #fff; }
+.about { display: flex; gap: 14px; align-items: center; }
+.about .art { width: 64px; height: 64px; }
+.about h2 { font: 400 21px/1.2 var(--title); }
+.faces { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.face { display: grid; justify-items: center; align-content: start; gap: 8px; padding: 14px 10px; background: #e9edf5; color: #0c2554; --edge: #8b95a5; font-size: 14px; }
+.face .art { width: 76px; height: 76px; }
+.face strong { font: 400 18px/1.1 var(--title); }
+.all-cards { display: grid; gap: 10px; font-size: 15px; }
+.all-cards li { display: flex; gap: 12px; align-items: center; }
+.shout.news { top: max(84px, 13%); color: #fff; font-size: min(10vw, 60px); text-shadow: 0 3px 0 #1b2233, 0 6px 0 #1b2233, 0 11px 0 #0b2b6b; animation-duration: 2.2s; }
+.shout.news small { max-width: 15em; margin-inline: auto; color: #ffcb1f; font-size: .42em; line-height: 1.15; }
+
+dialog { max-height: calc(100% - 24px); overflow: auto; width: min(360px, calc(100% - 32px)); padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: inherit; box-shadow: inset 0 2px 0 #ffffff33, 0 6px 0 #0a2a63; }
 dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: #06183bb0; }
 dialog h2 { font: 400 22px/1.15 var(--title); }
@@ -100,8 +127,16 @@ dialog h2 { font: 400 22px/1.15 var(--title); }
   .battle .seas { display: block; }
   .battle .small-sea { display: none; }
   .battle > .fleet { display: block; }
+  .frame:has(.playing) > footer { max-width: 560px; }
 }
 @media (max-height: 700px) and (max-aspect-ratio: 11/10) {
+  .with-cards .small-sea { width: 78px; }
+  .with-cards .seas { grid-template-columns: 78px 1fr; }
+  .with-cards .fleet li { font-size: 12px; line-height: 13px; }
+  .controls { gap: 8px; }
+  .card { gap: 8px; }
+  .switch, .choice { min-height: 38px; }
+  .link { min-height: 30px; }
   .seas { grid-template-columns: 92px 1fr; }
   .fleet li { font-size: 13px; line-height: 16px; }
   .panel { padding: 12px; gap: 10px; }
@@ -119,4 +154,4 @@ dialog h2 { font: 400 22px/1.15 var(--title); }
   .frame.aside { gap: 8px; }
   .title { font-size: 26px; }
 }
-@media (prefers-reduced-motion: reduce) { .shout { animation: none; } .switch input::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chip.new, .shout { animation: none; } .switch input::before { transition: none; } }

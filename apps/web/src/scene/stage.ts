@@ -39,6 +39,8 @@ export class Stage {
   private match = 0;
   /** A view is on the table, animations and all. */
   onShown: (view: GameView) => void = () => {};
+  /** What the cards did in this view is about to be played. */
+  onCards: (view: GameView) => void = () => {};
   /** A shot landed, or its ship went down. `mine`: on your board. */
   onImpact: (what: Impact, shot: Shot, mine: boolean) => void = () => {};
   onFlash: (force: number) => void = () => {};
@@ -129,6 +131,18 @@ export class Stage {
       for (const shot of news) { if (gone()) return; await board.shoot(shot, shot.sunk === null ? null : sea.sunk[shot.sunk]!, player !== you, (what) => gone() || this.onImpact(what, shot, player === you)); }
       if (gone()) return;
     }
+    if (before?.phase === 'battle') {
+      this.onCards(view);
+      // First where the shot fell, then what it set off in the other sea.
+      for (const player of before.turn?.player === you ? [other, you] as const : [you, other] as const) {
+        const sea = view.seas[player], board = player === you ? this.mine : this.theirs;
+        if (!board.stirs(sea)) { await board.follow(sea); continue; }
+        await this.look(player === you ? 'mine' : 'theirs', true);
+        board.aim([]);
+        await board.follow(sea);
+        if (gone()) return;
+      }
+    }
     if (view.phase === 'finished' && before && before.phase !== 'finished') {
       await this.look('theirs', true);
       await this.theirs.reveal(view.seas[other].fleet!);
@@ -140,7 +154,8 @@ export class Stage {
     else if (view.turn) void this.look(view.turn.player === you ? 'theirs' : 'mine', true);
   }
 
-  aim(cell: number | null): void { this.theirs.aim(cell); }
+  /** Turns to one of the boards while a card is being placed. */
+  peek(look: 'mine' | 'theirs'): void { if (!this.playing) void this.look(look, true); }
   setFleet(fleet: Fleet, held: number | null = null): void { fleet.forEach((berth, ship) => this.mine.move(ship, berth, held === ship)); }
 
   // ---- The camera

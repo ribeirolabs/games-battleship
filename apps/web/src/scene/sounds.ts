@@ -64,6 +64,9 @@ export const sounds = {
   peg: () => { hiss('bandpass', 2600, 900, 0.05, 0.8); tone('triangle', 320, 120, 0.1, 0.7); },
   splash: () => { tone('sine', 260, 70, 0.16, 0.5); hiss('bandpass', 500, 2400, 0.5, 0.6, 0.02, 0.05); hiss('highpass', 2500, 5000, 0.7, 0.13, 0.25, 0.1); },
   boom: (volume: number) => { hiss('lowpass', 2600, 70, 0.9, volume); tone('sine', 130, 30, 0.6, volume * 0.9); hiss('highpass', 3000, 900, 0.12, volume * 0.5); },
+  card: () => { hiss('highpass', 3000, 6000, 0.09, 0.25); tone('triangle', 520, 780, 0.1, 0.3, 0.05); },
+  ping: () => { tone('sine', 1180, 1150, 1.1, 0.35); tone('sine', 1180, 1150, 0.9, 0.12, 0.35); },
+  glass: () => { hiss('highpass', 4500, 7500, 0.35, 0.45); [2100, 2900, 3700, 2500].forEach((f, i) => tone('sine', f, f * 0.96, 0.25, 0.14, i * 0.05)); },
   /** A fanfare, or its sad sister. */
   sunk: (good: boolean) => (good ? [392, 523, 659, 784, 1047] : [392, 349, 311, 262]).forEach((f, i, all) => tone('triangle', f, f * (good ? 1.005 : 0.98), i === all.length - 1 ? 0.5 : 0.16, 0.3, i * (good ? 0.085 : 0.13))),
 };
