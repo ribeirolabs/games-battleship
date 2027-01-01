@@ -2,13 +2,15 @@
 
 Para duas pessoas online, ou uma contra o computador, no próprio aparelho.
 
-Pronto: as regras, o computador, a partida local e as salas. A página (`main.tsx`) é só de teste, sem visual, até o design ser escolhido.
+Visual "Maleta": o brinquedo de plástico dos anos 80, em 3D com three.js.
 
 | Onde | O quê |
 |---|---|
 | [`packages/rules`](packages/rules) | As regras e a mira do computador, sem rede, relógio nem tela |
 | [`apps/web/src/room.ts`](apps/web/src/room.ts) | Liga as regras à lib [`@ribeirolabs/multiplayer`](https://github.com/ribeirolabs/multiplayer), que cuida de salas, códigos, reconexão e relógio |
 | [`apps/web/src/local.ts`](apps/web/src/local.ts) | A partida contra o computador, sem servidor. `standing()` dá o que guardar para continuar depois |
+| [`apps/web/src/match.tsx`](apps/web/src/match.tsx) | Posicionar a frota, batalha e fim. As outras telas: `app.tsx` (início) e `room-screen.tsx` (sala) |
+| [`apps/web/src/scene`](apps/web/src/scene) | A mesa em 3D. `stage.ts` cuida da câmera e da fila de jogadas, `board.ts` de um tabuleiro e seus efeitos, `sounds.ts` dos sons, feitos na hora |
 | [`apps/web/server`](apps/web/server) | O Worker da Cloudflare |
 
 ## Rodar
@@ -45,7 +47,7 @@ Uma partida é um JSON puro (`Game`). O servidor, ou `local.ts`, passa a hora e 
 | `viewFor(game, jogador)` | O que aquele jogador pode ver. **É a única coisa que pode ir ao navegador** |
 | `aim(view, level, sorteio)` | Onde o computador atira. Recebe a mesma visão que uma pessoa, então não trapaceia |
 
-`moves`, na visão, conta o que acabou de acontecer, para as animações.
+`moves`, na visão, conta o que acabou de acontecer. As animações não dependem dele: comparam a visão nova com a que está na mesa, porque uma visão pode se perder sem sinal.
 
 ## Decisões que podem mudar
 
