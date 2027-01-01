@@ -33,7 +33,7 @@ export function Room({ code, name, onExit, onFail }: { code: string; name: strin
       <Invite code={code} small={!!guest} />
       <ul className="seats">
         {room.seats.map(({ id, name: who, connected }) => (
-          <li key={id}><span>{who}{id === room.you && ' (você)'}{!connected && <small>sem sinal</small>}</span>{host && id !== room.you && <button onClick={() => remove(id)} aria-label={`Tirar ${who} da sala`}>Tirar</button>}</li>
+          <li key={id}><span>{who}{id === room.you && ' (você)'}{!connected && <> <small>sem sinal</small></>}</span>{host && id !== room.you && <button onClick={() => remove(id)} aria-label={`Tirar ${who} da sala`}>Tirar</button>}</li>
         ))}
         {!guest && <li className="empty">Esperando alguém entrar…</li>}
       </ul>
