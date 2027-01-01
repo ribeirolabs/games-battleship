@@ -1,0 +1,39 @@
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm --filter @batalha-naval/web build:pages
+      # The site is the gh-pages branch: its files are replaced by this build.
+      - run: |
+          git fetch --depth 1 origin gh-pages
+          git worktree add ../site -B gh-pages origin/gh-pages
+          cd ../site
+          git rm -rq .
+          cp -r "$GITHUB_WORKSPACE/apps/web/dist/." .
+          touch .nojekyll
+          git add -A
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish the game from ${GITHUB_SHA::7}"
+          git push origin gh-pages

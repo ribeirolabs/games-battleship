@@ -11,11 +11,14 @@ import { wakeSound } from './scene/sounds.ts';
 import { Frame, TableProvider, useHomeBoard } from './table.tsx';
 import { whyOf } from './words.ts';
 
+/** GitHub Pages only serves files, so its build has no rooms to play in. */
+const ONLINE = import.meta.env.MODE !== 'pages';
+
 type Screen = { at: 'home' | 'friend' | 'computer' } | { at: 'code'; code: string; why?: string } | { at: 'room'; code: string; name: string } | { at: 'solo'; id: number; match: LocalMatch };
 
 function first(): Screen {
   const code = new URLSearchParams(location.search).get('room');
-  if (!code) return { at: 'home' };
+  if (!code || !ONLINE) return { at: 'home' };
   const name = savedName('/', code);
   return name ? { at: 'room', code, name } : { at: 'code', code };
 }
@@ -52,8 +55,10 @@ function Home({ go }: { go(screen: Screen): void }) {
   return (
     <Menu>
       <div className="menu">
-        <button className="yellow big" onClick={() => go({ at: 'friend' })}>Jogar com um amigo</button>
-        <div className="row"><button className="blue" onClick={() => go({ at: 'code', code: '' })}>Tenho um código</button><button className="blue" onClick={() => go({ at: 'computer' })}>Computador</button></div>
+        {ONLINE ? <>
+          <button className="yellow big" onClick={() => go({ at: 'friend' })}>Jogar com um amigo</button>
+          <div className="row"><button className="blue" onClick={() => go({ at: 'code', code: '' })}>Tenho um código</button><button className="blue" onClick={() => go({ at: 'computer' })}>Computador</button></div>
+        </> : <button className="yellow big" onClick={() => go({ at: 'computer' })}>Jogar contra o computador</button>}
       </div>
     </Menu>
   );
