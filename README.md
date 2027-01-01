@@ -35,6 +35,10 @@ Como no Pedrito, a Cloudflare se conecta a este repositório (Workers & Pages > 
 | Build command | `pnpm build` |
 | Deploy command | `pnpm exec wrangler deploy` |
 
+### GitHub Pages, provisório
+
+https://ribeirolabs.github.io/games-battleship/ serve o branch `gh-pages`, só com o jogo contra o computador: o online precisa do Worker. O conteúdo é o `apps/web/dist` de `pnpm --filter @batalha-naval/web build:pages`, mais um `.nojekyll`.
+
 ## As regras
 
 Uma partida é um JSON puro (`Game`). O servidor, ou `local.ts`, passa a hora e o sorteio.
