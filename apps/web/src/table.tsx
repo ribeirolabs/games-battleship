@@ -50,7 +50,7 @@ export function Frame({ top, panel, aside = false, children }: { top: ReactNode;
 
 const HOME: SeaView = {
   fleet: [{ cell: 22, down: false }, { cell: 8, down: true }, { cell: 64, down: false }, { cell: 41, down: true }, { cell: 87, down: false }],
-  hits: [23, 24, 25, 18, 28, 65], misses: [3, 16, 35, 47, 59, 72, 79, 90, 94], sunk: [null, null, null, null, null], present: true, ready: true,
+  hits: [23, 24, 25, 18, 28, 65], misses: [3, 16, 35, 47, 59, 72, 79, 90, 94], sunk: [null, null, null, null, null], seen: [], traps: [], cards: 0, skip: false, present: true, ready: true,
 };
 /** The board turning slowly behind the menus. */
 export function useHomeBoard(): void {
