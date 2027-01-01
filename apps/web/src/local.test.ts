@@ -1,0 +1,45 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { FLEET, SOLO_SETTINGS } from '@batalha-naval/rules';
+import { newMatch, playLocal } from './local.ts';
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+test('a whole match against the computer, kept and taken up again half way', () => {
+  let match = playLocal(newMatch(SOLO_SETTINGS, 'hard'));
+  const fleet = match.view().seas[0].fleet!;
+  expect(match.view()).toMatchObject({ phase: 'place', you: 0, seas: [{ ready: false }, { ready: true, fleet: null }] });
+  match.act({ type: 'place', fleet, ready: true });
+  expect(match.view().phase).toBe('battle');
+
+  let told = 0;
+  for (let cell = 0; match.view().phase === 'battle'; cell++) {
+    if (cell === 10) {
+      const kept = JSON.parse(JSON.stringify(match.standing()));
+      match.stop();
+      vi.advanceTimersByTime(60_000);
+      expect(match.standing()).toEqual(kept);
+      match = playLocal(kept);
+      match.subscribe(() => told++);
+    }
+    // The computer never shoots in your turn, and always shoots in its own.
+    while (match.view().turn?.player === 1) vi.advanceTimersByTime(100);
+    const { turn } = match.view();
+    if (!turn) break;
+    vi.advanceTimersByTime(60_000);
+    expect(match.view().turn).toEqual(turn);
+    match.act({ type: 'fire', turn: turn.id, cell });
+    expect(match.problem()).toBeNull();
+    if (match.view().turn) { match.act({ type: 'fire', turn: match.view().turn!.id, cell: 99 }); expect(match.problem()).toBe('not-your-turn'); }
+  }
+  const { winner, seas } = match.view();
+  expect(seas[winner === 0 ? 1 : 0].sunk.filter(Boolean)).toHaveLength(FLEET.length);
+  expect(told).toBeGreaterThan(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('with a clock, the match goes on by itself', () => {
+  const match = playLocal(newMatch({ place: 30, turn: 10, again: 1 }, 'easy'));
+  vi.advanceTimersByTime(3 * 60 * 60_000);
+  expect(match.view().phase).toBe('finished');
+});
