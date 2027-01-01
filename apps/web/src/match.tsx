@@ -57,10 +57,10 @@ interface News { id: number; title: string; text: string }
 
 interface Said { what: Impact; shot: Shot; mine: boolean }
 
-function Bar({ title, note, view, offset, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'onExit'> & { title: string; note: string; warning: string | null }) {
+function Bar({ title, note, tall = false, view, offset, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'onExit'> & { title: string; note: string; tall?: boolean; warning: string | null }) {
   return (
     <div className="bar">
-      <div className="status" role="status"><h1>{title}</h1><p>{note}</p></div>
+      <div className={tall ? 'status tall' : 'status'} role="status"><h1>{title}</h1><p>{note}</p></div>
       <span className="tools">{view.deadline !== null && <Clock until={view.deadline - offset} />}<Sound /><Exit warning={warning} onExit={onExit} /></span>
     </div>
   );
@@ -74,6 +74,9 @@ function Placing({ view, names, offset, act, problem, present, solo, warning, on
   const sea = view.seas[view.you], table = useTable(), other = names[otherOf(view.you)]!, { ready } = sea;
   const [fleet, setFleet] = useState<Fleet>(sea.fleet!), [chosen, setChosen] = useState(0), [draft, setDraft] = useState<Fleet | null>(null), drag = useRef<Drag | null>(null);
   const legal = !draft || isLegal(draft);
+  // A second tap on "Jogar" must not start the battle before anyone saw this screen.
+  const [seen, setSeen] = useState(false);
+  useEffect(() => { if (!laid) return; const timer = setTimeout(() => setSeen(true), 800); return () => clearTimeout(timer); }, [laid]);
 
   useEffect(() => {
     table?.setFleet(draft ?? fleet, draft && chosen);
@@ -129,19 +132,20 @@ function Placing({ view, names, offset, act, problem, present, solo, warning, on
     }
   };
 
-  const title = ready ? 'Tudo pronto' : 'Sua frota';
-  const note = problem ?? (ready ? `Esperando ${other}…` : !present ? `${other} está sem sinal` : view.seas[otherOf(view.you)].ready && !solo ? `${other} já está pronto` : 'Arraste para mover, toque para girar');
+  const title = ready ? 'Tudo pronto' : 'Posicione seus navios';
+  const note = problem ?? (ready ? `Esperando ${other}…` : !present ? `${other} está sem sinal` : view.seas[otherOf(view.you)].ready && !solo ? `${other} já está pronto` : 'Do jeito que você quiser');
   return (
     <Frame
-      top={<Bar title={title} note={note} view={view} offset={offset} warning={warning} onExit={onExit} />}
+      top={<Bar tall title={title} note={note} view={view} offset={offset} warning={warning} onExit={onExit} />}
       panel={
         <div className="panel">
-          <p className="ship" aria-live="polite">{ready ? 'Sua frota está no mar' : <>{SHIPS[chosen]}: {FLEET[chosen]!.length} casas, em {nameOf((draft ?? fleet)[chosen]!.cell)}</>}</p>
+          <p className="ship">{ready ? 'Sua frota está no mar' : 'Arraste para mover, toque para girar'}</p>
+          <p className="hidden" aria-live="polite">{SHIPS[chosen]}: {FLEET[chosen]!.length} casas, em {nameOf((draft ?? fleet)[chosen]!.cell)}</p>
+          <button className={ready ? 'blue big' : 'yellow big'} disabled={!seen} onClick={() => act({ type: 'place', fleet, ready: !ready })}>{ready ? 'Mudar a frota' : 'Começar a batalha'}</button>
           <div className="row">
             <button className="blue" disabled={ready} onClick={() => turn(chosen)}>Girar</button>
             <button className="blue" disabled={ready} onClick={() => put(randomFleet((below) => Math.floor(Math.random() * below)))}>Sortear</button>
           </div>
-          <button className={ready ? 'blue big' : 'yellow big'} onClick={() => act({ type: 'place', fleet, ready: !ready })}>{ready ? 'Mudar a frota' : 'Pronto'}</button>
         </div>
       }
     >

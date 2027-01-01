@@ -13,6 +13,9 @@ interface Pose { at: Vector3; to: Vector3; shiftX: number; shiftY: number }
 /** What the page covers, px. */
 export interface Insets { top: number; right: number; bottom: number; left: number }
 
+/** The pace of a battle, seconds. To see what a shot did, to go from one board to the other, and to find one's way there before the next shot. */
+const LINGER = 0.9, CROSSING = 1, SETTLE = 0.9;
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** How much of the home board is turned, and the camera's height angle. */
 const HOME_TURN = -0.5, HOME_ANGLE = 0.78, PLAY_ANGLE = 1.1;
@@ -36,6 +39,8 @@ export class Stage {
   private shown: GameView | null = null;
   private waiting: GameView[] = [];
   private playing = false;
+  /** When the camera got to where it is, ms. */
+  private arrived = 0;
   private match = 0;
   /** A view is on the table, animations and all. */
   onShown: (view: GameView) => void = () => {};
@@ -128,6 +133,7 @@ export class Stage {
       // After a long silence, only the last one is worth the wait.
       if (news.length > 2) { board.show({ ...sea, fleet: player === you ? sea.fleet : null }); continue; }
       await this.look(player === you ? 'mine' : 'theirs', true);
+      await this.clock.wait(Math.max(0.01, SETTLE - (performance.now() - this.arrived) / 1000));
       for (const shot of news) { if (gone()) return; await board.shoot(shot, shot.sunk === null ? null : sea.sunk[shot.sunk]!, player !== you, (what) => gone() || this.onImpact(what, shot, player === you)); }
       if (gone()) return;
     }
@@ -148,10 +154,18 @@ export class Stage {
       await this.theirs.reveal(view.seas[other].fleet!);
       if (gone()) return;
     }
+    const next = view.turn && (view.turn.player === you ? 'theirs' : 'mine');
+    // Nobody can follow a board that leaves as soon as the shot lands.
+    if (next && before?.phase === 'battle' && this.shot !== next) {
+      await this.clock.wait(LINGER);
+      if (gone()) return;
+      await this.look(next, true);
+      if (gone()) return;
+    }
     this.shown = view;
     this.onShown(view);
     if (view.phase === 'place') void this.look('mine', false);
-    else if (view.turn) void this.look(view.turn.player === you ? 'theirs' : 'mine', true);
+    else if (next) void this.look(next, true);
   }
 
   /** Turns to one of the boards while a card is being placed. */
@@ -172,11 +186,13 @@ export class Stage {
   private async look(shot: Look, battle: boolean): Promise<void> {
     if (this.shot === shot && this.battle === battle) return;
     const still = this.wide && battle && this.battle;
+    const crossing = battle && this.battle;
     Object.assign(this, { shot, battle });
-    await this.layout(!still);
+    await this.layout(!still, crossing ? CROSSING : undefined);
+    this.arrived = performance.now();
   }
 
-  private async layout(moves: boolean): Promise<void> {
+  private async layout(moves: boolean, length = 0.55): Promise<void> {
     const w = innerWidth, h = innerHeight, { camera, mine, theirs, wide, shot, insets } = this;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(w, h, false);
@@ -192,7 +208,7 @@ export class Stage {
     const flight = ++this.flight;
     this.dirty = true;
     if (!moves || calm.matches) { this.pose = to; return; }
-    await this.clock.run(0.55, (k) => {
+    await this.clock.run(length, (k) => {
       if (flight !== this.flight) return;
       this.pose = { at: from.at.clone().lerp(to.at, k), to: from.to.clone().lerp(to.to, k), shiftX: MathUtils.lerp(from.shiftX, to.shiftX, k), shiftY: MathUtils.lerp(from.shiftY, to.shiftY, k) };
     }, smooth);
