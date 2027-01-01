@@ -1,0 +1,69 @@
+// Every sound is made on the spot: there are no audio files.
+const KEY = 'batalha-naval:mudo';
+let context: AudioContext | undefined, out: GainNode | undefined, noise: AudioBuffer | undefined;
+let muted = false;
+try { muted = localStorage.getItem(KEY) === '1'; } catch { /* Storage may be blocked. */ }
+
+export const isMuted = () => muted;
+export function setMuted(next: boolean): void {
+  muted = next;
+  if (out) out.gain.value = muted ? 0 : 0.8;
+  try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch { /* It lasts until the page closes. */ }
+}
+
+/** Browsers only allow sound after a touch: call it from one. */
+export function wakeSound(): void {
+  if (!context) {
+    if (!('AudioContext' in window)) return;
+    context = new AudioContext();
+    out = context.createGain();
+    out.gain.value = muted ? 0 : 0.8;
+    out.connect(context.createDynamicsCompressor()).connect(context.destination);
+    noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  if (context.state !== 'running') context.resume().catch(() => {});
+}
+
+function swell(at: number, volume: number, attack: number, length: number): GainNode {
+  const gain = context!.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(volume, at + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  gain.connect(out!);
+  return gain;
+}
+function tone(type: OscillatorType, from: number, to: number, length: number, volume: number, delay = 0, attack = 0.004): void {
+  if (context?.state !== 'running') return;
+  const at = context.currentTime + delay, source = context.createOscillator();
+  source.type = type;
+  source.frequency.setValueAtTime(from, at);
+  source.frequency.exponentialRampToValueAtTime(to, at + length);
+  source.connect(swell(at, volume, attack, length));
+  source.start(at);
+  source.stop(at + length + 0.05);
+}
+function hiss(type: BiquadFilterType, from: number, to: number, length: number, volume: number, delay = 0, attack = 0.004): void {
+  if (context?.state !== 'running') return;
+  const at = context.currentTime + delay, source = context.createBufferSource(), filter = context.createBiquadFilter();
+  source.buffer = noise!;
+  filter.type = type;
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + length);
+  source.connect(filter).connect(swell(at, volume, attack, length));
+  source.start(at, Math.random());
+  source.stop(at + length + 0.05);
+}
+
+export const sounds = {
+  aim: () => tone('sine', 900, 1300, 0.05, 0.15),
+  lift: () => tone('sine', 420, 620, 0.07, 0.15),
+  drop: () => { hiss('bandpass', 1800, 700, 0.05, 0.6); tone('triangle', 260, 110, 0.09, 0.5); },
+  launch: () => { hiss('lowpass', 1600, 120, 0.3, 0.6); tone('sine', 190, 50, 0.22, 0.4); tone('sine', 1500, 420, 0.62, 0.08, 0, 0.1); },
+  peg: () => { hiss('bandpass', 2600, 900, 0.05, 0.8); tone('triangle', 320, 120, 0.1, 0.7); },
+  splash: () => { tone('sine', 260, 70, 0.16, 0.5); hiss('bandpass', 500, 2400, 0.5, 0.6, 0.02, 0.05); hiss('highpass', 2500, 5000, 0.7, 0.13, 0.25, 0.1); },
+  boom: (volume: number) => { hiss('lowpass', 2600, 70, 0.9, volume); tone('sine', 130, 30, 0.6, volume * 0.9); hiss('highpass', 3000, 900, 0.12, volume * 0.5); },
+  /** A fanfare, or its sad sister. */
+  sunk: (good: boolean) => (good ? [392, 523, 659, 784, 1047] : [392, 349, 311, 262]).forEach((f, i, all) => tone('triangle', f, f * (good ? 1.005 : 0.98), i === all.length - 1 ? 0.5 : 0.16, 0.3, i * (good ? 0.085 : 0.13))),
+};
