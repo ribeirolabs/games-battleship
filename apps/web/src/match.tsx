@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { FLEET, isLegal, otherOf, randomFleet, SIZE, type Action, type Berth, type Fleet, type GameView } from '@batalha-naval/rules';
+import { canHide, FLEET, hitsOn, isLegal, manoeuvresFor, otherOf, randomFleet, SIZE, squareAt, type Action, type Berth, type Card, type Fleet, type GameView, type Play, type SeaView } from '@batalha-naval/rules';
+import { CARD_TEXT, CardArt, cardNews, Hand } from './cards.tsx';
 import { Clock, Exit, FleetList, SmallSea, Sound } from './parts.tsx';
 import type { Impact } from './scene/board.ts';
 import { sounds } from './scene/sounds.ts';
@@ -37,16 +38,22 @@ export function Match(props: MatchProps) {
   const { view } = props, table = useTable();
   // The screens follow what is on the table, so that no text tells a shot before it lands.
   const [laid, setShown] = useState<GameView | null>(null), shown = laid ?? view, [said, setSaid] = useState<Said | null>(null);
+  const [card, setCard] = useState<News | null>(null), names = useRef(''), count = useRef(0);
+  names.current = props.names[otherOf(view.you)]!;
   useEffect(() => {
     if (!table) return;
     table.forget();
     table.onShown = setShown;
-    table.onImpact = (what, shot, mine) => setSaid({ what, shot, mine });
-    return () => { table.onShown = table.onImpact = () => {}; };
+    table.onImpact = (what, shot, mine) => { setCard(null); setSaid({ what, shot, mine }); };
+    table.onCards = (next) => { const news = cardNews(next, names.current); if (news) setCard({ ...news, id: ++count.current }); };
+    return () => { table.onShown = table.onImpact = table.onCards = () => {}; };
   }, [table]);
   useEffect(() => table?.show(view), [table, view]);
-  return shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} />;
+  return shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} news={card} />;
 }
+
+/** What a card just did. */
+interface News { id: number; title: string; text: string }
 
 interface Said { what: Impact; shot: Shot; mine: boolean }
 
@@ -148,62 +155,154 @@ function Placing({ view, names, offset, act, problem, present, solo, warning, on
 
 // ---- Shooting
 
-function Battle({ view, shown, said, names, offset, act, problem, present, solo, warning, onExit, again }: MatchProps & { shown: GameView; said: Said | null }) {
-  const { you, turn, seas, phase, winner } = shown, table = useTable(), other = names[otherOf(you)]!, of = solo ? 'do computador' : `de ${other}`, theirs = seas[otherOf(you)], mine = seas[you];
-  const [aimed, setAimed] = useState<number | null>(null), [sent, setSent] = useState(false);
+/** A card out of the hand, with where it goes so far. */
+interface Playing { card: Card; cells: number[]; ship: number; berth: Berth | null; down: boolean }
+
+const ASKS: Record<Card, string> = { mirror: 'Toque numa água sua', mines: 'Toque em duas águas suas', manoeuvre: 'Toque onde o navio vai ficar', sonar: 'Toque no mar do rival', salvo: CARD_TEXT.salvo.does };
+
+/** The rules ask for the shots at a sea in one list. */
+const ownOf = (sea: SeaView) => ({ fleet: sea.fleet!, shots: [...sea.hits, ...sea.misses], traps: sea.traps });
+const hurtShips = (sea: SeaView) => FLEET.flatMap((_, ship) => (hitsOn(ownOf(sea), ship) === 1 && manoeuvresFor(ownOf(sea), ship).length ? [ship] : []));
+
+function playOf({ card, cells, ship, berth }: Playing): Play | null {
+  const [a, b] = cells;
+  switch (card) {
+    case 'salvo': return { card };
+    case 'mirror': return a === undefined ? null : { card, cell: a };
+    case 'sonar': return a === undefined ? null : { card, cell: a };
+    case 'mines': return a === undefined || b === undefined ? null : { card, cells: [a, b] };
+    case 'manoeuvre': return berth && { card, ship, berth };
+  }
+}
+
+function Battle({ view, shown, said, news, names, offset, act, problem, present, solo, warning, onExit, again }: MatchProps & { shown: GameView; said: Said | null; news: News | null }) {
+  const { you, turn, seas, phase, winner, cards } = shown, table = useTable(), other = names[otherOf(you)]!, of = solo ? 'do computador' : `de ${other}`, theirs = seas[otherOf(you)], mine = seas[you];
+  const [aimed, setAimed] = useState<number | null>(null), [sent, setSent] = useState<'shot' | 'card' | null>(null), [playing, setPlaying] = useState<Playing | null>(null);
   const yours = phase === 'battle' && shown === view && turn?.player === you, fired = (cell: number) => theirs.hits.includes(cell) || theirs.misses.includes(cell);
   const over = yours ? aimed : null, target = over !== null && !fired(over) ? over : null;
 
+  // Why the card on the table can't be played now.
+  const hurt = playing?.card === 'manoeuvre' ? hurtShips(mine) : [];
+  const stop = !playing ? null : !yours ? 'Só dá para jogar na sua vez.' : !turn!.mayPlay ? 'Uma carta por vez, antes de atirar.' : playing.card === 'manoeuvre' && !hurt.length ? 'Nenhum navio seu foi atingido uma vez só.' : null;
+  const placing = playing && !stop ? playing : null, atHome = !!placing && ['mirror', 'mines', 'manoeuvre'].includes(placing.card);
+  const play = placing && playOf(placing);
+
   // While a shot flies, the frame stays until it lands.
-  useEffect(() => { if (!sent) table?.aim(over); }, [table, over, sent]);
-  useEffect(() => { setSent(false); setAimed(null); }, [turn?.id, problem]);
+  useEffect(() => {
+    if (!table || sent) return;
+    const framed = placing?.card === 'sonar' && placing.cells.length ? squareAt(placing.cells[0]!)! : over !== null && !placing ? [over] : [];
+    table.theirs.aim(framed);
+    table.mine.aim(atHome && placing!.card !== 'manoeuvre' ? placing!.cells : []);
+  }, [table, over, sent, playing, stop]);
+  useEffect(() => {
+    if (!table || sent || !yours) return;
+    table.peek(atHome ? 'mine' : 'theirs');
+    // The ship goes along with the finger, and back when they give up.
+    table.setFleet(mine.fleet!.map((berth, ship) => (placing?.card === 'manoeuvre' && ship === placing.ship && placing.berth) || berth), placing?.card === 'manoeuvre' && placing.berth ? placing.ship : null);
+    FLEET.forEach((_, ship) => mine.sunk[ship] || table.mine.paint(ship, placing?.card === 'manoeuvre' && ship === placing.ship ? 'held' : 'plain'));
+  }, [table, sent, yours, atHome, playing]);
+  useEffect(() => { setSent(null); setAimed(null); setPlaying(null); }, [turn?.id, problem]);
+  // A card may be played without the turn going on.
+  useEffect(() => { setSent(null); }, [cards?.hand.length, turn?.mayPlay]);
   useEffect(() => {
     if (!sent) return;
     // No answer: let them try again.
-    const timer = setTimeout(() => shown === view && setSent(false), 4_000);
+    const timer = setTimeout(() => shown === view && setSent(null), 4_000);
     return () => clearTimeout(timer);
   }, [sent, shown, view]);
 
-  const aim = (cell: number) => { if (yours && !sent && !fired(cell)) { setAimed(cell); sounds.aim(); } };
-  const fire = () => { if (target !== null && !sent) { setSent(true); act({ type: 'fire', turn: turn!.id, cell: target }); } };
-  const tap = (e: PointerEvent) => {
-    const at = table?.cellAt(table.theirs, e.clientX, e.clientY);
-    if (at) aim(at.row * SIZE + at.column);
+  const open = (card: Card) => { sounds.card(); setPlaying({ card, cells: [], ship: hurtShips(mine)[0] ?? 0, berth: null, down: mine.fleet![hurtShips(mine)[0] ?? 0]!.down }); };
+  /** The nearest place for the ship with this cell, lying as asked or else the other way. */
+  const goTo = (from: Playing, cell: number, down: boolean) => {
+    const away = ({ cell: to }: Berth) => Math.hypot((to % SIZE) - (cell % SIZE), Math.floor(to / SIZE) - Math.floor(cell / SIZE));
+    const free = manoeuvresFor(ownOf(mine), from.ship), same = free.filter((berth) => berth.down === down), [best] = (same.length ? same : free).sort((a, b) => away(a) - away(b));
+    if (best) { setPlaying({ ...from, berth: best, down: best.down }); sounds.aim(); }
   };
+  const choose = (cell: number) => {
+    if (!placing || sent) return;
+    const { card, cells } = placing;
+    if (card === 'sonar') setPlaying({ ...placing, cells: [within(Math.floor(cell / SIZE), SIZE - 2) * SIZE + within(cell % SIZE, SIZE - 2)] });
+    else if (card === 'manoeuvre') {
+      const ship = hurt.find((one) => cellsOfShip(one, mine.fleet![one]!).includes(cell));
+      if (ship === undefined || ship === placing.ship) return goTo(placing, cell, placing.down);
+      setPlaying({ ...placing, ship, berth: null, down: mine.fleet![ship]!.down });
+    } else {
+      if (cells.includes(cell)) setPlaying({ ...placing, cells: cells.filter((one) => one !== cell) });
+      else if (canHide(ownOf(mine), cell)) setPlaying({ ...placing, cells: [...cells, cell].slice(card === 'mines' ? -2 : -1) });
+      else return;
+    }
+    sounds.aim();
+  };
+  const use = () => { if (play && !sent) { setSent('card'); setPlaying(null); act({ type: 'card', turn: turn!.id, play }); } };
+
+  const aim = (cell: number) => { if (yours && !sent && !fired(cell)) { setAimed(cell); sounds.aim(); } };
+  const fire = () => { if (target !== null && !sent) { setSent('shot'); act({ type: 'fire', turn: turn!.id, cell: target }); } };
+  const tap = (e: PointerEvent) => {
+    if (playing && !placing) return setPlaying(null);
+    const at = table?.cellAt(atHome ? table.mine : table.theirs, e.clientX, e.clientY);
+    if (at) (placing ? choose : aim)(at.row * SIZE + at.column);
+  };
+  const cursor = useRef(44);
   const key = (e: KeyboardEvent) => {
     const way = STEPS[e.key];
     if (!way && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    if (!way) return fire();
+    if (!way) return placing ? use() : fire();
     if (!yours || sent) return;
+    const from = placing ? cursor.current : aimed, to = from === null ? 44 : within(Math.floor(from / SIZE) + way[1]) * SIZE + within((from % SIZE) + way[0]);
+    if (placing) { cursor.current = to; return placing.card === 'mines' && placing.cells.includes(to) ? undefined : choose(to); }
     // The arrows also go over the cells already shot, or those would be a wall.
-    setAimed(aimed === null ? 44 : within(Math.floor(aimed / SIZE) + way[1]) * SIZE + within((aimed % SIZE) + way[0]));
+    setAimed(to);
     sounds.aim();
   };
 
-  const title = phase === 'finished' ? (winner === you ? 'Você venceu!' : 'Você perdeu') : turn?.player === you ? 'Sua vez' : solo ? 'Vez do rival' : `Vez de ${other}`;
+  const title = phase === 'finished' ? (winner === you ? 'Você venceu!' : 'Você perdeu') : turn?.player === you ? (turn.shots > 1 ? `Sua vez: ${turn.shots} tiros` : 'Sua vez') : solo ? 'Vez do rival' : `Vez de ${other}`;
   const shots = theirs.hits.length + theirs.misses.length;
-  const note = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
+  const note = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
   return (
     <Frame
       top={<Bar title={title} note={note} view={view} offset={offset} warning={phase === 'finished' ? null : warning} onExit={onExit} />}
-      panel={
-        <div className="panel battle">
+      panel={playing ? (
+        <div className="panel playing">
+          <div className="about"><CardArt card={playing.card} /><div><h2>{CARD_TEXT[playing.card].name}</h2><p>{stop ?? CARD_TEXT[playing.card].does}</p></div></div>
+          <div className="row">
+            <button className="blue" onClick={() => setPlaying(null)}>Voltar</button>
+            {placing?.card === 'manoeuvre' && placing.berth && <button className="blue" onClick={() => goTo(placing, placing.berth!.cell, !placing.down)}>Girar</button>}
+            {!stop && <button className="yellow" disabled={!play} onClick={use}>{useLabel(placing!)}</button>}
+          </div>
+        </div>
+      ) : (
+        <div className={cards ? 'panel battle with-cards' : 'panel battle'}>
           <div className="seas"><SmallSea sea={mine} /><FleetList title={`Frota ${of}`} sea={theirs} /></div>
-          {phase === 'finished' ? (
-            <div className="end">
-              <p>{shots} {shots === 1 ? 'tiro' : 'tiros'}, {shots ? Math.round((theirs.hits.length / shots) * 100) : 0}% de acerto</p>
-              <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
-            </div>
-          ) : <button className="red big" disabled={target === null || sent} onClick={fire}>{sent ? 'Fogo!' : !yours ? 'Espere a sua vez' : over === null ? 'Escolha uma casa' : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>}
+          <div className="controls">
+            {cards && phase === 'battle' && <Hand cards={cards} onOpen={open} act={act} />}
+            {phase === 'finished' ? (
+              <div className="end">
+                <p>{shots} {shots === 1 ? 'tiro' : 'tiros'}, {shots ? Math.round((theirs.hits.length / shots) * 100) : 0}% de acerto</p>
+                <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
+              </div>
+            ) : <button className="red big" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? 'Escolha uma casa' : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>}
+          </div>
           <FleetList title="Sua frota" sea={mine} />
         </div>
-      }
+      )}
     >
-      <div className="touch" tabIndex={0} role="application" aria-label={`Mar ${of}. As setas miram${aimed === null ? '' : `, agora em ${nameOf(aimed)}`}, Enter atira.`} onPointerDown={tap} onKeyDown={key} />
-      {said?.what === 'sunk' && <p key={`${said.mine}-${said.shot.cell}`} className={said.mine ? 'shout lost' : 'shout'} aria-hidden="true">{said.mine ? 'Perdeu!' : 'Afundou!'}<small>{SHIPS[said.shot.sunk!]}</small></p>}
+      <div className="touch" tabIndex={0} role="application" aria-label={`${atHome ? 'Seu mar' : `Mar ${of}`}. As setas miram${aimed === null ? '' : `, agora em ${nameOf(aimed)}`}, Enter ${placing ? 'joga a carta' : 'atira'}.`} onPointerDown={tap} onKeyDown={key} />
+      {news ? <p key={news.id} className="shout news" aria-hidden="true">{news.title}<small>{news.text}</small></p>
+        : said?.what === 'sunk' && <p key={`${said.mine}-${said.shot.cell}`} className={said.mine ? 'shout lost' : 'shout'} aria-hidden="true">{said.mine ? 'Perdeu!' : 'Afundou!'}<small>{SHIPS[said.shot.sunk!]}</small></p>}
     </Frame>
   );
+}
+
+function useLabel({ card, cells, berth }: Playing): string {
+  const at = cells[0] === undefined ? '' : nameOf(cells[0]);
+  switch (card) {
+    case 'salvo': return 'Usar';
+    case 'mirror': return at ? `Esconder em ${at}` : 'Escolha a casa';
+    case 'mines': return cells.length === 2 ? `Em ${at} e ${nameOf(cells[1]!)}` : cells.length ? 'Falta uma' : 'Escolha duas';
+    case 'sonar': return at ? `Ver de ${at}` : 'Escolha o lugar';
+    case 'manoeuvre': return berth ? 'Mover' : 'Escolha o lugar';
+  }
 }
 
 function tell({ what, shot, mine }: Said, other: string): string {

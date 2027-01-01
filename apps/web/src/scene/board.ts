@@ -6,7 +6,7 @@ import { CELLS, FLEET, SIZE, type Berth, type SeaView } from '@batalha-naval/rul
 import { cellsOfShip, type Shot } from '../sea.ts';
 import { between, Bits } from './bits.ts';
 import { fall, smooth, spring, type Clock } from './clock.ts';
-import { aimFrame, CHIP, COLORS, DROP, HOLE, paintShip, peg, plastic, shipModel, STAR, TILE, type Paint } from './models.ts';
+import { aimFrame, CHIP, COLORS, DROP, HOLE, paintShip, peg, plastic, seenMark, shipModel, trapModel, STAR, TILE, type Paint } from './models.ts';
 import { sounds } from './sounds.ts';
 
 /** The height of a peg's foot in an empty cell, and of a ship lying in the board. */
@@ -23,7 +23,9 @@ export interface Jolt { shake(force: number): void; flash(force: number): void }
 
 export type Impact = 'miss' | 'hit' | 'sunk';
 
-interface Peg { mesh: Mesh; cell: number; loose: boolean }
+interface Peg { mesh: Mesh; cell: number; hit: boolean; loose: boolean }
+/** Something lying on a cell: a mark or a trap. */
+interface Piece { model: Object3D; kind: string }
 interface Ship { model: Group; berth: Berth; /** From 0, under the board, to 1, in place. */ up: number; held: boolean }
 
 /** One half of the case: a sea of a hundred tiles, its ships and its pegs. */
@@ -32,13 +34,16 @@ export class Board {
   private tiles = new InstancedMesh(TILE, plastic('#2f74e0'), CELLS);
   private holes = new InstancedMesh(HOLE, new MeshBasicMaterial({ color: COLORS.hole }), CELLS);
   private light = new PointLight(COLORS.orange, 0, 9, 1.4);
-  private frame = aimFrame();
+  private frames = [aimFrame(), aimFrame(), aimFrame(), aimFrame()];
   private chips: Bits;
   private drops: Bits;
   private low = new Float32Array(CELLS);
   private waves: { cell: number; t: number; force: number }[] = [];
   private pegs = new Map<number, Peg>();
   private ships: (Ship | null)[] = FLEET.map(() => null);
+  private traps = new Map<number, Piece>();
+  private sprung = new Set<number>();
+  private seen = new Map<number, Piece>();
   private brief = new Set<Object3D>();
   private stale = true;
 
@@ -49,8 +54,8 @@ export class Board {
     for (const mesh of [box, well, this.tiles]) mesh.receiveShadow = true;
     box.castShadow = this.tiles.castShadow = true;
     this.tiles.frustumCulled = this.holes.frustumCulled = false;
-    this.frame.visible = false;
-    this.group.add(box, well, this.tiles, this.holes, this.light, this.frame);
+    for (const frame of this.frames) frame.visible = false;
+    this.group.add(box, well, this.tiles, this.holes, this.light, ...this.frames);
     this.chips = new Bits(this.group, CHIP, new MeshStandardMaterial({ roughness: 0.25 }), 260);
     this.drops = new Bits(this.group, DROP, new MeshStandardMaterial({ roughness: 0.25 }), 120);
     for (let i = 0; i < SIZE; i++) { this.letter('ABCDEFGHIJ'[i]!, i - 4.5, -5.42); this.letter(String(i + 1), -5.42, i - 4.5); }
@@ -79,6 +84,8 @@ export class Board {
     this.pegs.clear();
     this.ships.forEach((ship) => ship && this.group.remove(ship.model));
     this.ships.fill(null);
+    for (const pieces of [this.traps, this.seen]) { pieces.forEach(({ model }) => this.group.remove(model)); pieces.clear(); }
+    this.sprung.clear();
     this.brief.forEach((one) => this.group.remove(one));
     this.brief.clear();
     this.waves = [];
@@ -86,11 +93,12 @@ export class Board {
     this.drops.clear();
     this.low.fill(0);
     this.light.intensity = 0;
-    this.aim(null);
+    this.aim([]);
   }
 
   /** The sea as it stands, with no animation. */
-  show({ hits, misses, sunk, fleet }: SeaView): void {
+  show(sea: SeaView): void {
+    const { hits, misses, sunk, fleet } = sea;
     this.clear();
     (fleet ?? sunk).forEach((berth, ship) => {
       if (!berth) return;
@@ -102,15 +110,115 @@ export class Board {
     });
     for (const cell of misses) this.plant(cell, false);
     for (const cell of hits) this.plant(cell, true);
+    for (const trap of sea.traps) if (trap.sprung) this.sprung.add(trap.cell); else this.lay(this.traps, trap.cell, trap.kind, trapModel(trap.kind));
+    for (const { cell, ship, old } of sea.seen) this.lay(this.seen, cell, markOf(ship, old), seenMark(ship, old));
     this.stale = true;
   }
 
-  aim(cell: number | null): void {
-    this.frame.visible = cell !== null;
+  /** Frames these cells, four at most. */
+  aim(cells: number[]): void {
     this.stale = true;
-    if (cell === null) return;
-    this.frame.position.copy(middle(cell, 0.16));
-    void this.clock.run(0.25, (k) => this.frame.scale.setScalar(1.25 - 0.25 * k), spring);
+    this.frames.forEach((frame, i) => {
+      const cell = cells[i];
+      frame.visible = cell !== undefined;
+      if (cell === undefined) return;
+      frame.position.copy(middle(cell, 0.16));
+      void this.clock.run(0.25, (k) => frame.scale.setScalar(1.25 - 0.25 * k), spring);
+    });
+  }
+
+  // ---- What the cards do
+
+  private lay(pieces: Map<number, Piece>, cell: number, kind: string, model: Object3D): Piece {
+    const made = { model, kind };
+    this.take(pieces, cell);
+    model.position.copy(middle(cell, PEG_Y));
+    this.group.add(model);
+    pieces.set(cell, made);
+    this.stale = true;
+    return made;
+  }
+  private take(pieces: Map<number, Piece>, cell: number): void {
+    const piece = pieces.get(cell);
+    if (piece) this.group.remove(piece.model);
+    pieces.delete(cell);
+    this.stale = true;
+  }
+  private pop({ model }: Piece): void { void this.clock.run(0.5, (k) => model.scale.setScalar(Math.max(0.01, k)), spring); }
+
+  /** What in this sea is not on the board yet, apart from shots. */
+  private news({ hits, misses, traps, seen, fleet, sunk }: SeaView) {
+    return {
+      mended: misses.filter((cell) => this.pegs.get(cell)?.hit),
+      wounded: hits.filter((cell) => this.pegs.get(cell)?.hit === false),
+      hidden: traps.filter(({ cell, sprung }) => !sprung && !this.traps.has(cell)),
+      sprung: traps.filter(({ cell, sprung }) => sprung && !this.sprung.has(cell)),
+      shown: seen.filter(({ cell, ship, old }) => this.seen.get(cell)?.kind !== markOf(ship, old)),
+      moved: (fleet ?? sunk).flatMap((berth, ship) => {
+        const one = this.ships[ship];
+        return berth && one && (one.held || one.berth.cell !== berth.cell || one.berth.down !== berth.down) ? [{ ship, berth }] : [];
+      }),
+    };
+  }
+  stirs(sea: SeaView): boolean { return Object.values(this.news(sea)).some((list) => list.length > 0); }
+
+  /** Plays what the cards changed. Shots come first, with `shoot`. */
+  async follow(sea: SeaView): Promise<void> {
+    const { clock, jolt } = this, { mended, wounded, hidden, sprung, shown, moved } = this.news(sea);
+    for (const cell of this.seen.keys()) if (!sea.seen.some((s) => s.cell === cell)) this.take(this.seen, cell);
+    for (const { cell, kind } of sprung) {
+      const spot = middle(cell);
+      this.sprung.add(cell);
+      this.take(this.traps, cell);
+      this.waves.push({ cell, t: 0, force: 0.8 });
+      if (kind === 'mine') {
+        sounds.boom(0.9);
+        jolt.shake(0.3);
+        this.glow(spot, 50);
+        this.star(spot, 1.6);
+        this.scatter(spot, 50, ['#1b2233', '#3a4560', COLORS.hit, COLORS.orange], 1);
+      } else {
+        sounds.glass();
+        jolt.shake(0.12);
+        this.ring(spot, '#c9f2ff', 2.6, 0.6);
+        this.scatter(spot, 46, ['#ffffff', '#c9f2ff', '#8fdcf7', COLORS.yellow], 0.85);
+      }
+      await clock.wait(0.7);
+    }
+    for (const { ship, berth } of moved) {
+      const old = this.ships[ship]!.berth;
+      if (old.cell !== berth.cell || old.down !== berth.down) { sounds.lift(); this.move(ship, berth, true); await clock.wait(0.4); }
+      this.move(ship, berth, false);
+      this.paint(ship, sea.sunk[ship] ? 'sunk' : 'plain');
+      await clock.wait(0.2);
+      sounds.splash();
+      for (const cell of cellsOfShip(ship, berth)) { this.waves.push({ cell, t: 0, force: 0.25 }); this.spray(middle(cell), 8); }
+      await clock.wait(0.3);
+    }
+    for (const [cells, hit] of [[mended, false], [wounded, true]] as const) for (const cell of cells) {
+      this.group.remove(this.pegs.get(cell)!.mesh);
+      const { mesh } = this.plant(cell, hit);
+      sounds.splash();
+      this.ring(middle(cell), '#ffffff', 1.5, 0.6);
+      this.spray(middle(cell), 24);
+      await clock.run(0.5, (k) => mesh.scale.setScalar(Math.max(0.01, k)), spring);
+    }
+    if (shown.length) {
+      const center = shown.reduce((sum, { cell }) => sum.add(middle(cell)), new Vector3()).divideScalar(shown.length);
+      // Only marks that turned old change in place, with no fuss.
+      if (shown.some(({ cell }) => !this.seen.has(cell))) { sounds.ping(); this.ring(center, '#ffffff', 2.4, 0.8); await clock.wait(0.2); this.ring(center, COLORS.yellow, 2.4, 0.8); }
+      for (const { cell, ship, old } of shown) { this.pop(this.lay(this.seen, cell, markOf(ship, old), seenMark(ship, old))); await clock.wait(0.05); }
+      await clock.wait(0.7);
+    }
+    for (const { cell, kind } of hidden) {
+      this.pop(this.lay(this.traps, cell, kind, trapModel(kind)));
+      sounds.drop();
+      this.waves.push({ cell, t: 0, force: 0.3 });
+      await clock.wait(0.3);
+    }
+  }
+  private spray(spot: Vector3, count: number): void {
+    for (let i = 0; i < count; i++) this.drops.throw({ ...burst(spot, 0.4, 1.9, 3.5, 8), life: between(0.6, 1.1), size: between(0.1, 0.26), color: ['#ffffff', '#bfe2ff', '#7fc0ff'][i % 3]!, floor: 0.15 });
   }
 
   // ---- Ships
@@ -155,7 +263,7 @@ export class Board {
   // ---- Shots
 
   private plant(cell: number, hit: boolean): Peg {
-    const mesh = peg(hit), made = { mesh, cell, loose: false };
+    const mesh = peg(hit), made = { mesh, cell, hit, loose: false };
     mesh.position.copy(middle(cell, PEG_Y));
     this.group.add(mesh);
     this.pegs.set(cell, made);
@@ -178,7 +286,7 @@ export class Board {
     await clock.run(0.13, (k) => { mesh.position.y = 4.55 + (foot - 4.55) * k; mesh.scale.set(1.25 - 0.5 * k, 1.25 + 0.7 * k, 1.25 - 0.5 * k); }, fall);
     mesh.rotation.set(0, 0, 0);
     one.loose = false;
-    this.aim(null);
+    this.aim([]);
     void clock.run(0.55, (k) => { const tall = 1 - Math.exp(-5 * k) * Math.cos(k * 20) * 0.5 * (1 - k); mesh.scale.set(2 - tall, tall, 2 - tall); });
     sounds.peg();
     this.waves.push({ cell, t: 0, force: hit ? 1 : 0.34 });
@@ -189,7 +297,7 @@ export class Board {
       clock.hold(0.03);
       jolt.shake(0.08);
       this.ring(spot, '#ffffff', 1.5, 0.6);
-      for (let i = 0; i < 34; i++) this.drops.throw({ ...burst(spot, 0.4, 1.9, 3.5, 8), life: between(0.6, 1.1), size: between(0.1, 0.26), color: ['#ffffff', '#bfe2ff', '#7fc0ff'][i % 3]!, floor: 0.15 });
+      this.spray(spot, 34);
       return clock.wait(0.55);
     }
     sounds.boom(0.85);
@@ -284,10 +392,13 @@ export class Board {
     }
     this.tiles.instanceMatrix.needsUpdate = this.holes.instanceMatrix.needsUpdate = true;
     for (const { mesh, cell, loose } of this.pegs.values()) if (!loose) mesh.position.y = this.footOf(cell) + Math.max(0, this.heightOf(cell)) * 1.5;
+    for (const [pieces, over] of [[this.traps, 0], [this.seen, 0.03]] as const) for (const [cell, { model }] of pieces) model.position.y = this.footOf(cell) + over + Math.max(0, this.heightOf(cell));
     this.chips.step(dt);
     this.drops.step(dt);
   }
 }
+
+const markOf = (ship: boolean, old: boolean) => `${ship}-${old}`;
 
 /** A way out of `spot`, to any side. */
 function burst(spot: Vector3, slow: number, fast: number, low: number, high: number): { at: Vector3; speed: Vector3 } {

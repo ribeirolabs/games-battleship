@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QrCode, useRoom } from '@ribeirolabs/multiplayer/react';
+import { HowCards } from './cards.tsx';
 import { Match } from './match.tsx';
 import { Choice, Exit, Sound, Switch, Title } from './parts.tsx';
 import { game, type RoomAction, type RoomView } from './room.ts';
@@ -39,6 +40,8 @@ export function Room({ code, name, onExit, onFail }: { code: string; name: strin
       </ul>
       <Choice label="Tempo por tiro" value={settings.turn} options={[[20, '20 s'], [30, '30 s'], [60, '60 s']]} disabled={!host} onChange={(turn) => send({ type: 'settings', settings: { ...settings, turn } })} />
       <Switch label="Acertou, atira de novo" on={settings.again === 1} disabled={!host} onChange={(on) => send({ type: 'settings', settings: { ...settings, again: on ? 1 : 0 } })} />
+      <Switch label="Cartas especiais" on={settings.cards === 1} disabled={!host} onChange={(on) => send({ type: 'settings', settings: { ...settings, cards: on ? 1 : 0 } })} />
+      <HowCards />
       {(lost ?? why) && <p role="alert">{lost ?? why}</p>}
       {host ? <button className="yellow big" disabled={!ready} onClick={() => send({ type: 'start' })}>Começar</button> : <p className="wait">Esperando o anfitrião começar…</p>}
     </Lobby>

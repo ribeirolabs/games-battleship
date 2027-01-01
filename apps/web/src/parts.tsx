@@ -49,6 +49,7 @@ export function SmallSea({ sea }: { sea: SeaView }) {
     <svg className="small-sea" viewBox="0 0 100 100" role="img" aria-label={`Seu mar: ${sea.hits.length} acertos do adversário`}>
       {Array.from({ length: CELLS }, (_, cell) => <rect key={cell} x={(cell % SIZE) * 10 + 0.6} y={Math.floor(cell / SIZE) * 10 + 0.6} width="8.8" height="8.8" rx="2" fill={ships.has(cell) ? '#a9b2bf' : '#2f74e0'} />)}
       {[...sea.misses, ...sea.hits].map((cell) => <circle key={cell} cx={(cell % SIZE) * 10 + 5} cy={Math.floor(cell / SIZE) * 10 + 5} r="3.1" fill={sea.hits.includes(cell) ? '#ee2218' : '#fff'} />)}
+      {sea.traps.filter((trap) => !trap.sprung).map(({ cell, kind }) => <circle key={`t${cell}`} cx={(cell % SIZE) * 10 + 5} cy={Math.floor(cell / SIZE) * 10 + 5} r="2.6" fill={kind === 'mine' ? '#1b2233' : '#bfeeff'} stroke="#ffcb1f" strokeWidth="1.4" />)}
     </svg>
   );
 }

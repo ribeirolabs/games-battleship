@@ -10,6 +10,7 @@ Visual "Maleta": o brinquedo de plástico dos anos 80, em 3D com three.js.
 | [`apps/web/src/room.ts`](apps/web/src/room.ts) | Liga as regras à lib [`@ribeirolabs/multiplayer`](https://github.com/ribeirolabs/multiplayer), que cuida de salas, códigos, reconexão e relógio |
 | [`apps/web/src/local.ts`](apps/web/src/local.ts) | A partida contra o computador, sem servidor. `standing()` dá o que guardar para continuar depois |
 | [`apps/web/src/match.tsx`](apps/web/src/match.tsx) | Posicionar a frota, batalha e fim. As outras telas: `app.tsx` (início) e `room-screen.tsx` (sala) |
+| [`apps/web/src/cards.tsx`](apps/web/src/cards.tsx) | As cartas: desenhos, textos, a mão e a escolha. Jogar uma delas no tabuleiro fica em `match.tsx` |
 | [`apps/web/src/scene`](apps/web/src/scene) | A mesa em 3D. `stage.ts` cuida da câmera e da fila de jogadas, `board.ts` de um tabuleiro e seus efeitos, `sounds.ts` dos sons, feitos na hora |
 | [`apps/web/server`](apps/web/server) | O Worker da Cloudflare |
 
