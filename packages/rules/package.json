@@ -1,0 +1,10 @@
+{
+  "name": "@batalha-naval/rules",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Battleship: a whole match as a pure state machine, and the computer's player. No network, no timers, no interface.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run", "typecheck": "tsc -p ." }
+}

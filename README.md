@@ -1,30 +1,59 @@
-# React + TypeScript + Vite
+# Batalha naval
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Para duas pessoas online, ou uma contra o computador, no próprio aparelho.
 
-Currently, two official plugins are available:
+Pronto: as regras, o computador, a partida local e as salas. A página (`main.tsx`) é só de teste, sem visual, até o design ser escolhido.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+| Onde | O quê |
+|---|---|
+| [`packages/rules`](packages/rules) | As regras e a mira do computador, sem rede, relógio nem tela |
+| [`apps/web/src/room.ts`](apps/web/src/room.ts) | Liga as regras à lib [`@ribeirolabs/multiplayer`](https://github.com/ribeirolabs/multiplayer), que cuida de salas, códigos, reconexão e relógio |
+| [`apps/web/src/local.ts`](apps/web/src/local.ts) | A partida contra o computador, sem servidor. `standing()` dá o que guardar para continuar depois |
+| [`apps/web/server`](apps/web/server) | O Worker da Cloudflare |
 
-## Expanding the ESLint configuration
+## Rodar
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
-
-- Configure the top-level `parserOptions` property like this:
-
-```js
-export default {
-  // other rules...
-  parserOptions: {
-    ecmaVersion: 'latest',
-    sourceType: 'module',
-    project: ['./tsconfig.json', './tsconfig.node.json'],
-    tsconfigRootDir: __dirname,
-  },
-}
+```
+pnpm install
+pnpm check                                                  # tipos, build e testes, com uma partida online inteira no Worker local
+pnpm build && pnpm --filter @batalha-naval/web run server   # o jogo em http://localhost:8787
+pnpm dev                                                    # em outro terminal: a página, com recarga
 ```
 
-- Replace `plugin:@typescript-eslint/recommended` to `plugin:@typescript-eslint/recommended-type-checked` or `plugin:@typescript-eslint/strict-type-checked`
-- Optionally add `plugin:@typescript-eslint/stylistic-type-checked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and add `plugin:react/recommended` & `plugin:react/jsx-runtime` to the `extends` list
+Se o estado, as ações ou a visão mudarem, aqui ou nas regras, aumente `version` em `room.ts`. As salas abertas nesse momento acabam.
+
+## Publicar
+
+Como no Pedrito, a Cloudflare se conecta a este repositório (Workers & Pages > Create > Import a repository):
+
+| Campo | Valor |
+|---|---|
+| Project name | `batalha-naval` |
+| Root directory | `apps/web` |
+| Build command | `pnpm build` |
+| Deploy command | `pnpm exec wrangler deploy` |
+
+## As regras
+
+Uma partida é um JSON puro (`Game`). O servidor, ou `local.ts`, passa a hora e o sorteio.
+
+| Função | Para quê |
+|---|---|
+| `createGame(settings, env)` | Começa a partida, com as duas frotas sorteadas |
+| `step(game, event, env)` | A única forma de mudar a partida. Eventos: ação de um jogador, presença, saída, relógio |
+| `wakeAt(game)` | Quando mandar o próximo evento de relógio |
+| `viewFor(game, jogador)` | O que aquele jogador pode ver. **É a única coisa que pode ir ao navegador** |
+| `aim(view, level, sorteio)` | Onde o computador atira. Recebe a mesma visão que uma pessoa, então não trapaceia |
+
+`moves`, na visão, conta o que acabou de acontecer, para as animações.
+
+## Decisões que podem mudar
+
+- Mar de 10 × 10 e cinco navios: 5, 4, 3, 3 e 2 casas. Eles podem encostar, mas não ficar um sobre o outro.
+- Um tiro por vez, acertando ou não. No lobby dá para ligar "acertou, atira de novo" (`again`).
+- Quem atira sabe se acertou e, quando afunda, qual navio e onde ele estava. Um acerto não diz em qual navio foi.
+- Os dois posicionam ao mesmo tempo, em 90 s. Quem começa é sorteado.
+- Online, 30 s por tiro. Acabou o tempo, sai um tiro sorteado, para toda partida ter fim. Contra o computador não há relógio.
+- Um ausente atira sozinho, assim, após 5 s (a sala espera 60 s sem sinal antes de contar alguém como ausente). Com os dois ausentes, a partida para.
+- Quem é tirado da sala durante a partida perde. Ninguém assiste: a sala tem dois lugares.
+- No fim, as duas frotas aparecem.
