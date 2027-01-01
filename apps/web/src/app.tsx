@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { SOLO_SETTINGS, type Level } from '@batalha-naval/rules';
 import { newRoom, savedName } from '@ribeirolabs/multiplayer/client';
+import { HowCards } from './cards.tsx';
 import { keepMatch, keepName, keptMatch, keptName } from './kept.ts';
 import { newMatch, playLocal, type LocalMatch, type Standing } from './local.ts';
 import { Match } from './match.tsx';
@@ -113,7 +114,7 @@ function Code({ code: given, why, onRoom, onBack }: { code: string; why?: string
 }
 
 function Computer({ onPlay, onBack }: { onPlay(standing: Standing): void; onBack(): void }) {
-  const [level, setLevel] = useState<Level>('easy'), [again, setAgain] = useState(false), [kept] = useState(keptMatch);
+  const [level, setLevel] = useState<Level>('easy'), [again, setAgain] = useState(false), [cards, setCards] = useState(false), [kept] = useState(keptMatch);
   return (
     <Menu>
       <div className="card">
@@ -121,7 +122,9 @@ function Computer({ onPlay, onBack }: { onPlay(standing: Standing): void; onBack
         {kept && <button className="blue" onClick={() => onPlay(kept)}>Continuar a partida anterior</button>}
         <Choice<Level> label="Nível" value={level} options={[['easy', 'Fácil'], ['hard', 'Difícil']]} onChange={setLevel} />
         <Switch label="Acertou, atira de novo" on={again} onChange={setAgain} />
-        <div className="row"><button className="blue" onClick={onBack}>Voltar</button><button className="yellow" onClick={() => onPlay(newMatch({ ...SOLO_SETTINGS, again: again ? 1 : 0 }, level))}>Jogar</button></div>
+        <Switch label="Cartas especiais" on={cards} onChange={setCards} />
+        <HowCards />
+        <div className="row"><button className="blue" onClick={onBack}>Voltar</button><button className="yellow" onClick={() => onPlay(newMatch({ ...SOLO_SETTINGS, again: again ? 1 : 0, cards: cards ? 1 : 0 }, level))}>Jogar</button></div>
       </div>
     </Menu>
   );

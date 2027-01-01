@@ -35,6 +35,29 @@ export function aimFrame(): Mesh {
   return mesh;
 }
 
+/** A cell that a card showed: a full plate for a ship, a thin line for water. `old`: it may have changed. */
+const PLATE = flat(new ShapeGeometry(rounded(new Shape(), 0.42, 0.12)));
+const LINE = (() => { const shape = rounded(new Shape(), 0.42, 0.12); shape.holes.push(rounded(new Path(), 0.34, 0.08)); return flat(new ShapeGeometry(shape)); })();
+const seenPaint = (color: string, opacity: number) => new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
+const SEEN = { ship: seenPaint(COLORS.yellow, 0.85), water: seenPaint('#ffffff', 0.9), oldShip: seenPaint(COLORS.yellow, 0.35), oldWater: seenPaint('#ffffff', 0.35) };
+export const seenMark = (ship: boolean, old: boolean) => new Mesh(ship ? PLATE : LINE, ship ? (old ? SEEN.oldShip : SEEN.ship) : old ? SEEN.oldWater : SEEN.water);
+
+const GLASS = new MeshStandardMaterial({ color: '#c9f2ff', roughness: 0.05, metalness: 0.75, emissive: '#3aa6d8', emissiveIntensity: 0.35 }), RIM = plastic(COLORS.yellow, 0.25), IRON = plastic('#1b2233', 0.3);
+const DISC = new CylinderGeometry(0.3, 0.3, 0.07, 28), EDGE = new CylinderGeometry(0.37, 0.39, 0.1, 28), BALL = new SphereGeometry(0.27, 20, 14), HORN = new CylinderGeometry(0.035, 0.05, 0.16, 8);
+/** What hides in your own sea. */
+export function trapModel(kind: 'mirror' | 'mine'): Group {
+  const group = new Group(), add = (geometry: typeof DISC | typeof BALL, material: MeshStandardMaterial) => { const mesh = new Mesh(geometry, material); mesh.castShadow = true; group.add(mesh); return mesh; };
+  if (kind === 'mirror') { add(EDGE, RIM).position.y = 0.05; add(DISC, GLASS).position.y = 0.08; return group; }
+  add(BALL, IRON).position.y = 0.16;
+  add(HORN, PEGS.hit).position.y = 0.47;
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2, horn = add(HORN, PEGS.hit);
+    horn.position.set(Math.cos(angle) * 0.27, 0.27, Math.sin(angle) * 0.27);
+    horn.rotation.set(Math.sin(angle) * 1.1, 0, -Math.cos(angle) * 1.1);
+  }
+  return group;
+}
+
 /** The flat star of a comic book's bang. */
 export const STAR = (() => {
   const shape = new Shape(), points = 22;

@@ -9,9 +9,11 @@ export interface Shot { cell: number; hit: boolean; /** The ship that went down 
 
 /** The shots in `next` that are not in `shown` yet. A view may skip some, as after losing the signal, so never rely on `moves` for this. */
 export function newShots(shown: Pick<SeaView, 'hits' | 'misses' | 'sunk'>, next: Pick<SeaView, 'hits' | 'misses' | 'sunk'>): Shot[] {
+  // A hit turns into water when its ship goes elsewhere, and that is no shot.
+  const isNew = (cell: number) => !shown.hits.includes(cell) && !shown.misses.includes(cell);
   const shots: Shot[] = [
-    ...next.misses.filter((cell) => !shown.misses.includes(cell)).map((cell) => ({ cell, hit: false, sunk: null })),
-    ...next.hits.filter((cell) => !shown.hits.includes(cell)).map((cell) => ({ cell, hit: true, sunk: null })),
+    ...next.misses.filter(isNew).map((cell) => ({ cell, hit: false, sunk: null })),
+    ...next.hits.filter(isNew).map((cell) => ({ cell, hit: true, sunk: null })),
   ];
   next.sunk.forEach((berth, ship) => {
     if (!berth || shown.sunk[ship]) return;

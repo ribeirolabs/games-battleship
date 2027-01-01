@@ -25,3 +25,8 @@ test('a ship goes where it was dropped, or as near as it fits', () => {
   }
   expect(settle(fleet, 4, { cell: 99, down: false })[4]).toEqual({ cell: 98, down: false });
 });
+
+test('takes no shot from a hit that turned into water', () => {
+  const sunk = [null, null, null, null, null];
+  expect(newShots({ hits: [5], misses: [], sunk }, { hits: [], misses: [5, 7], sunk })).toEqual([{ cell: 7, hit: false, sunk: null }]);
+});
