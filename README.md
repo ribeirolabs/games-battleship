@@ -38,7 +38,7 @@ Como no Pedrito, a Cloudflare se conecta a este repositório (Workers & Pages > 
 
 ### GitHub Pages, provisório
 
-https://ribeirolabs.github.io/games-battleship/ serve o branch `gh-pages`, só com o jogo contra o computador: o online precisa do Worker. O conteúdo é o `apps/web/dist` de `pnpm --filter @batalha-naval/web build:pages`, mais um `.nojekyll`.
+https://ribeirolabs.github.io/games-battleship/ serve o branch `gh-pages`, só com o jogo contra o computador: o online precisa do Worker. A cada push na `main`, [`pages.yml`](.github/workflows/pages.yml) gera e publica essa versão.
 
 ## As regras
 
