@@ -6,16 +6,19 @@ export interface Settings {
   turn: number;
   /** 1: whoever hits shoots again. 0: one shot each, hit or not. */
   again: number;
+  /** 1: with the special cards. 0: the classic game. */
+  cards: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { place: 90, turn: 30, again: 0 };
-export const SOLO_SETTINGS: Settings = { place: 0, turn: 0, again: 0 };
+export const DEFAULT_SETTINGS: Settings = { place: 90, turn: 30, again: 0, cards: 0 };
+export const SOLO_SETTINGS: Settings = { place: 0, turn: 0, again: 0, cards: 0 };
 
 /** What the host of a room may choose: any whole number of steps from `min` to `max`. Online there is always a clock. */
 export const SETTINGS_RANGE: Readonly<Record<keyof Settings, { min: number; max: number; step: number }>> = {
   place: { min: 30, max: 180, step: 15 },
   turn: { min: 10, max: 120, step: 5 },
   again: { min: 0, max: 1, step: 1 },
+  cards: { min: 0, max: 1, step: 1 },
 };
 
 /** Settings from outside, or null when any is missing or out of range. */
