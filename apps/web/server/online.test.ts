@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { createTestHarness } from 'wrangler';
-import { cellsOf, FLEET, type Action, type Player } from '@batalha-naval/rules';
+import { cellsOf, DEFAULT_SETTINGS, FLEET, type Action, type Player } from '@batalha-naval/rules';
 import { game, type RoomAction, type RoomView } from '../src/room.ts';
 
 // The real Worker with real rooms, on this computer, and the library's own client for each device. Needs `dist`: build first.
@@ -39,6 +39,7 @@ test('two devices play a whole match, a third stays out, and they go back to the
   await until(() => expect(late.state()).toMatchObject({ link: 'closed', problem: 'full' }));
 
   const devices = [ana, bia], match = (d: Device) => d.state().view!.match!, play = (d: Device, action: Action) => d.send({ type: 'play', action });
+  ana.send({ type: 'settings', settings: { ...DEFAULT_SETTINGS, cards: 1 } });
   ana.send({ type: 'start' });
   await until(() => devices.forEach((d) => expect(match(d)?.phase).toBe('place')));
   const fleets = devices.map((d) => match(d).seas[match(d).you].fleet!);
@@ -48,13 +49,27 @@ test('two devices play a whole match, a third stays out, and they go back to the
   // The one who begins knows where the other's ships are, only because this test does.
   const first = match(ana).turn!.player, other: Player = first === 0 ? 1 : 0;
   const good = fleets[other]!.flatMap((berth, i) => cellsOf(FLEET[i]!.length, berth)!), bad = Array.from({ length: 100 }, (_, cell) => cell);
+  let gotCard = false;
   for (let turn = 1; match(ana).phase === 'battle'; turn++) {
     await until(() => devices.forEach((d) => expect(match(d).turn!.id).toBe(turn)));
     devices.forEach((d, i) => expect(match(d).seas[i === 0 ? 1 : 0].fleet).toBeNull());
     const shooter = match(ana).turn!.player;
+    // Cards go through the real server too, and the other device only hears that there is one.
+    const me = devices[shooter]!, them = devices[shooter === 0 ? 1 : 0]!, { hand, offer } = match(me).cards!;
+    if (offer && !hand.length) {
+      play(me, { type: 'pick', offer: offer.id, card: offer.cards[0]!, drop: null });
+      await until(() => expect(match(them).seas[shooter].cards).toBe(1));
+      if (offer.cards[0] === 'salvo') {
+        play(me, { type: 'card', turn, play: { card: 'salvo' } });
+        await until(() => expect(match(them).moves).toEqual([{ type: 'card', player: shooter, card: null, hid: false }]));
+        expect(match(them).turn!.shots).toBe(2);
+      }
+      gotCard = true;
+    }
     play(devices[shooter]!, { type: 'fire', turn, cell: shooter === first ? good.shift()! : bad.shift()! });
     await until(() => expect(match(ana).turn?.id).not.toBe(turn));
   }
+  expect(gotCard).toBe(true);
   await until(() => devices.forEach((d) => expect(match(d)).toMatchObject({ phase: 'finished', winner: first, seas: [{ fleet: fleets[0] }, { fleet: fleets[1] }] })));
 
   ana.send({ type: 'again' });

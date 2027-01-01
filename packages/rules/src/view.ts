@@ -1,5 +1,6 @@
 import { FLEET, shipAt, type Berth, type Fleet } from './board.ts';
-import { isSunk, type Game, type Move, type Phase, type Player } from './game.ts';
+import type { Card, Glimpse, Offer, Trap } from './cards.ts';
+import { isSunk, type Game, type Move, type Phase, type Player, type Side } from './game.ts';
 import type { Settings } from './settings.ts';
 
 /** One player's sea, as both may know it, plus `fleet` for whoever may see it. */
@@ -13,6 +14,17 @@ export interface SeaView {
   sunk: (Berth | null)[];
   present: boolean;
   ready: boolean;
+  /**
+   * Cells shown by a card and not shot at yet: what you were shown of the other's sea, or what you know they were shown of yours.
+   * `old`: a ship has moved since, so it may have changed.
+   */
+  seen: (Glimpse & { old: boolean })[];
+  /** All of them in your own sea. In the other's only those that were shot at, until the match is over. */
+  traps: (Trap & { sprung: boolean })[];
+  /** How many cards this player holds. */
+  cards: number;
+  /** Loses the next turn. */
+  skip: boolean;
 }
 
 /** The game as one player may see it. */
@@ -23,7 +35,16 @@ export interface GameView {
   /** By player: `seas[you]` is yours. */
   seas: [SeaView, SeaView];
   /** In `battle` only. */
-  turn: { id: number; player: Player } | null;
+  turn: {
+    id: number;
+    player: Player;
+    /** They may still play a card. */
+    mayPlay: boolean;
+    /** Shots left, this one included. */
+    shots: number;
+  } | null;
+  /** Your cards. null in a match without them. `misses`: how many of MISSES_PER_CARD towards the next offer. */
+  cards: { hand: Card[]; offer: Offer | null; misses: number } | null;
   /** Server time, ms. */
   deadline: number | null;
   /** In `finished`. */
@@ -42,16 +63,35 @@ export function viewFor(g: Game, you: Player): GameView {
       sunk: FLEET.map((_, ship) => (isSunk(side, ship) ? side.fleet[ship]! : null)),
       present: side.present,
       ready: side.ready,
+      seen: glimpses(side, player === you),
+      traps: side.traps.map((trap) => ({ ...trap, sprung: side.shots.includes(trap.cell) })).filter((trap) => player === you || trap.sprung || g.phase === 'finished'),
+      cards: side.hand.length,
+      skip: side.skip,
     };
   };
+  const { hand, offer, misses } = g.sides[you];
   return {
     you,
     phase: g.phase,
     settings: g.settings,
     seas: [sea(0), sea(1)],
-    turn: g.phase === 'battle' ? { id: g.turn, player: g.current } : null,
+    turn: g.phase === 'battle' ? { id: g.turn, player: g.current, mayPlay: g.settings.cards === 1 && g.mayPlay, shots: g.extra + 1 } : null,
+    cards: g.settings.cards ? { hand, offer, misses } : null,
     deadline: g.deadline,
     winner: g.winner,
-    moves: g.moves,
+    moves: g.moves.flatMap((move) => tellable(move, you)),
   };
+}
+
+/** The last time each cell was shown. The owner of the sea must not notice a sonar, not even by a newer look at the same cell. */
+function glimpses({ seen, shots, moved }: Side, own: boolean): SeaView['seen'] {
+  const last = new Map(seen.filter((s) => (!own || s.open) && !shots.includes(s.cell)).map((s) => [s.cell, s]));
+  return [...last.values()].map(({ cell, ship, moved: then }) => ({ cell, ship, old: then < moved }));
+}
+
+/** A move as `you` may hear of it: whole, without its secret, or not at all. */
+function tellable(move: Move, you: Player): Move[] {
+  if (move.player === you) return [move];
+  if (move.type === 'card' || move.type === 'picked') return [{ ...move, card: null }];
+  return move.type === 'revealed' && move.by === 'sonar' ? [] : [move];
 }

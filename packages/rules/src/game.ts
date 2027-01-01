@@ -1,10 +1,11 @@
 import { CELLS, cellsOf, FLEET, isCell, isLegal, randomFleet, shipAt, type Fleet, type RandomInt } from './board.ts';
+import { countMiss, pick, playCard, spring, type Card, type Glimpse, type Offer, type Play, type StoredGlimpse, type Trap } from './cards.ts';
 import { AWAY_SECONDS, type Settings } from './settings.ts';
 
 const SECOND = 1000;
 /** Something sent just before the clock ends still counts when it lands this much later. */
 export const GRACE_MS = SECOND;
-const GAME_VERSION = 1;
+const GAME_VERSION = 2;
 
 /**
  * place: both put their ships where they want, at the same time.
@@ -26,15 +27,45 @@ export interface Side {
   present: boolean;
   /** In `place`: done placing. */
   ready: boolean;
+  // The rest is for the cards, and stays empty without them.
+  hand: Card[];
+  /** Waiting for a choice. */
+  offer: Offer | null;
+  /** How many offers there were. */
+  offers: number;
+  /** Shots in the water that have not brought an offer yet. */
+  misses: number;
+  /** What this player hid in their sea. */
+  traps: Trap[];
+  /** What the other player was shown of this sea, oldest first. Apart from `shots`: it stays as it was seen. */
+  seen: StoredGlimpse[];
+  /** How many times a ship moved. */
+  moved: number;
+  /** Loses the next turn. */
+  skip: boolean;
 }
 
-/** What just happened, for the animations. Only the last step's, and only what both may know. */
+/** What just happened, in order, for the animations. Only the last step's. Some of it is secret: `viewFor` takes that out. */
 export type Move =
   | { type: 'ready'; player: Player }
   /** The battle begins. */
   | { type: 'began'; player: Player }
   /** `player` shot at `cell` of the other's sea. `sunk`: the ship that went down with it. `auto`: their time ran out, and the cell was drawn. */
   | { type: 'fired'; player: Player; cell: number; hit: boolean; sunk: number | null; auto: boolean }
+  /** There are cards to choose from. */
+  | { type: 'offered'; player: Player }
+  /** `took: false`: they wanted neither. `card` is null for the other player. */
+  | { type: 'picked'; player: Player; took: boolean; card: Card | null }
+  /** Played a card. `card` is null for the other player, who only learns whether something was hidden. */
+  | { type: 'card'; player: Player; card: Card | null; hid: boolean }
+  /** A ship of `player` left, mended. `cell`: where it was hit, now water. */
+  | { type: 'moved'; player: Player; cell: number }
+  /** The other one shot at a mirror or a mine of `player`. */
+  | { type: 'mirror' | 'mine'; player: Player; cell: number }
+  /** `player` was shown these cells of the other's sea. The other one does not hear of a sonar. */
+  | { type: 'revealed'; player: Player; by: 'mirror' | 'sonar'; cells: Glimpse[] }
+  /** Lost this turn to a mine. */
+  | { type: 'skipped'; player: Player }
   /** Out of the match for good. */
   | { type: 'left'; player: Player };
 
@@ -47,6 +78,10 @@ export interface Game {
   /** Another number for every shot to be taken. */
   turn: number;
   current: Player;
+  /** `current` may still play a card: one each turn, before shooting. */
+  mayPlay: boolean;
+  /** Shots that `current` has after this one. */
+  extra: number;
   /** When this phase or turn ends by itself, ms. null when no clock runs. */
   deadline: number | null;
   /** In `finished`. */
@@ -59,7 +94,10 @@ export type Action =
   /** Where the ships are, so far. `ready: false` also takes back an earlier `ready: true`, until the battle begins. */
   | { type: 'place'; fleet: Fleet; ready: boolean }
   /** `turn` says what the player was looking at, so that a shot that arrives late is not taken for another. */
-  | { type: 'fire'; turn: number; cell: number };
+  | { type: 'fire'; turn: number; cell: number }
+  /** Takes one of the cards of this offer, or none. `drop`: gives up this one from the hand for it. */
+  | { type: 'pick'; offer: number; card: Card | null; drop: Card | null }
+  | { type: 'card'; turn: number; play: Play };
 
 export type GameEvent =
   | { type: 'action'; player: Player; action: Action }
@@ -70,8 +108,11 @@ export type GameEvent =
   /** The time `wakeAt` asked for has come. Too early or too often does no harm. */
   | { type: 'wake' };
 
-/** bad-fleet: a ship leaves the sea or lies over another. already-fired: at that cell. */
-export type GameRefusal = 'not-your-turn' | 'bad-fleet' | 'already-fired' | 'bad-move';
+/**
+ * bad-fleet: a ship leaves the sea or lies over another. already-fired: at that cell.
+ * no-card: not in their hand. card-used: one each turn, before shooting. hand-full: one must go first. bad-target: the card can't go there.
+ */
+export type GameRefusal = 'no-card' | 'card-used' | 'hand-full' | 'bad-target' | 'not-your-turn' | 'bad-fleet' | 'already-fired' | 'bad-move';
 
 /** What the rules need from outside. */
 export interface RulesEnv { now: number; randomInt: RandomInt }
@@ -85,10 +126,10 @@ export interface Step {
 }
 
 export function createGame(settings: Settings, { now, randomInt }: RulesEnv): Game {
-  const side = (): Side => ({ fleet: randomFleet(randomInt), shots: [], present: true, ready: false });
+  const side = (): Side => ({ fleet: randomFleet(randomInt), shots: [], present: true, ready: false, hand: [], offer: null, offers: 0, misses: 0, traps: [], seen: [], moved: 0, skip: false });
   return {
     v: GAME_VERSION, phase: 'place', settings: { ...settings }, sides: [side(), side()],
-    turn: 0, current: 0, deadline: settings.place ? now + settings.place * SECOND : null, winner: null, moves: [],
+    turn: 0, current: 0, mayPlay: false, extra: 0, deadline: settings.place ? now + settings.place * SECOND : null, winner: null, moves: [],
   };
 }
 
@@ -135,8 +176,15 @@ function act(g: Game, player: Player, a: Action, env: RulesEnv): Outcome {
     beginIfReady(g, env);
     return 'done';
   }
-  if (g.phase !== 'battle' || a.turn !== g.turn) return 'ignored';
+  if (g.phase !== 'battle') return 'ignored';
+  if (a.type === 'pick') return pick(g, player, a.offer, a.card, a.drop, env.randomInt);
+  if (a.turn !== g.turn) return 'ignored';
   if (g.current !== player) return 'not-your-turn';
+  if (a.type === 'card') {
+    const played = playCard(g, a.play);
+    if (played === 'spent') passTurn(g, env);
+    return played === 'spent' || played === 'free' ? 'done' : played;
+  }
   if (!isCell(a.cell)) return 'bad-move';
   if (g.sides[otherOf(player)].shots.includes(a.cell)) return 'already-fired';
   fire(g, a.cell, false, env);
@@ -146,9 +194,30 @@ function act(g: Game, player: Player, a: Action, env: RulesEnv): Outcome {
 function fire(g: Game, cell: number, auto: boolean, env: RulesEnv): void {
   const player = g.current, target = g.sides[otherOf(player)], ship = shipAt(target.fleet, cell);
   target.shots.push(cell);
+  g.mayPlay = false;
   g.moves.push({ type: 'fired', player, cell, hit: ship !== null, sunk: ship !== null && isSunk(target, ship) ? ship : null, auto });
-  if (FLEET.every((_, i) => isSunk(target, i))) finish(g, player);
-  else startTurn(g, ship !== null && g.settings.again ? player : otherOf(player), env);
+  if (FLEET.every((_, i) => isSunk(target, i))) return finish(g, player);
+  if (ship === null) {
+    spring(g, player, cell);
+    countMiss(g, player, env.randomInt);
+  } else if (g.settings.again) return startTurn(g, player, env);
+  if (!g.extra) return passTurn(g, env);
+  g.extra--;
+  startTurn(g, player, env);
+}
+
+/** To the other one, unless they lose this turn. */
+function passTurn(g: Game, env: RulesEnv): void {
+  let next = otherOf(g.current);
+  // Ends even when both lose one: each is lost only once.
+  while (g.sides[next].skip) {
+    g.sides[next].skip = false;
+    g.moves.push({ type: 'skipped', player: next });
+    next = otherOf(next);
+  }
+  g.extra = 0;
+  g.mayPlay = true;
+  startTurn(g, next, env);
 }
 
 /** Nobody waits for someone who is away: the fleet they have is a legal one. */
@@ -160,9 +229,11 @@ function begin(g: Game, env: RulesEnv): void {
   g.phase = 'battle';
   const first = env.randomInt(2) as Player;
   g.moves.push({ type: 'began', player: first });
+  g.mayPlay = true;
   startTurn(g, first, env);
 }
 
+/** The clock starts again for every shot. */
 function startTurn(g: Game, player: Player, { now }: RulesEnv): void {
   g.turn++;
   g.current = player;

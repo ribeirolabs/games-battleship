@@ -1,5 +1,5 @@
 import {
-  aim, createGame, step, viewFor, wakeAt,
+  createGame, decide, step, viewFor, wakeAt,
   type Action, type Game, type GameRefusal, type GameView, type Level, type Player, type RandomInt, type RulesEnv, type Settings,
 } from '@batalha-naval/rules';
 
@@ -52,11 +52,12 @@ export function playLocal({ game, level }: Standing, random: RandomInt = randomI
     const at = wakeAt(game);
     if (at !== null) clock = setTimeout(() => run(null), Math.max(0, at - Date.now()) + 5);
     const theirs = viewFor(game, COMPUTER);
-    // Its fleet is already at random.
-    if (theirs.phase === 'place' && !theirs.seas[COMPUTER].ready) run(COMPUTER, { type: 'place', fleet: theirs.seas[COMPUTER].fleet!, ready: true });
-    else if (theirs.turn?.player === COMPUTER) {
-      const { id } = theirs.turn;
-      thinking = setTimeout(() => run(COMPUTER, { type: 'fire', turn: id, cell: aim(theirs, level, random) }), THINKS.from + random(THINKS.to - THINKS.from));
+    if (theirs.phase === 'place') {
+      const placing = decide(theirs, level, random);
+      if (placing) run(COMPUTER, placing);
+    } else if (theirs.turn?.player === COMPUTER) {
+      // One step at a time, so that each can be seen: choosing a card, playing one, shooting.
+      thinking = setTimeout(() => run(COMPUTER, decide(theirs, level, random)!), THINKS.from + random(THINKS.to - THINKS.from));
     }
   }
 
