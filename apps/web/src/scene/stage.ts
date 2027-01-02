@@ -5,7 +5,7 @@ import { SIZE, type Fleet, type GameView, type SeaView } from '@batalha-naval/ru
 import { CARD_SHOWS, newShots, type Shot } from '../sea.ts';
 import { Board, type Impact } from './board.ts';
 import { Clock, smooth } from './clock.ts';
-import { COLORS, plastic } from './models.ts';
+import { COLORS, plastic, SKINS, type Skin } from './models.ts';
 import { sounds } from './sounds.ts';
 
 /** home: the other's board as a picture. mine, theirs: that board. On a wide window a battle always shows both. */
@@ -14,8 +14,8 @@ interface Pose { at: Vector3; to: Vector3; shiftX: number; shiftY: number }
 /** What the page covers, px. */
 export interface Insets { top: number; right: number; bottom: number; left: number }
 
-/** The pace of a battle, seconds. To see what a shot did, to go from one board to the other, and to find one's way there before the next shot. */
-const LINGER = 0.9, CROSSING = 1, SETTLE = 0.9;
+/** The pace of a battle, seconds. To see what a shot did, to find one's way there before the next shot. */
+const LINGER = 0.9, SETTLE = 0.9;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** How much of the home board is turned, and the camera's height angle. */
@@ -31,6 +31,13 @@ export class Stage {
   readonly theirs: Board;
   private shot: Look = 'home';
   private battle = false;
+  /** On a narrow window both boards share one place, and this is the one there. */
+  private top: Board;
+  private changing = false;
+  /** Changes go one after the other. */
+  private changes: Promise<void> = Promise.resolve();
+  private change = 0;
+  private tablePaint = plastic(COLORS.table, 0.8);
   private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private pose: Pose = { at: new Vector3(0, 20, 20), to: new Vector3(), shiftX: 0, shiftY: 0 };
   private flight = 0;
@@ -73,15 +80,15 @@ export class Stage {
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 40 });
     Object.assign(sun.shadow, { radius: 4, bias: -0.0006, normalBias: 0.03 });
-    const table = new Mesh(new PlaneGeometry(200, 200).rotateX(-Math.PI / 2), plastic(COLORS.table, 0.8));
+    const table = new Mesh(new PlaneGeometry(200, 200).rotateX(-Math.PI / 2), this.tablePaint);
     table.position.y = -1.3;
     table.receiveShadow = true;
     const jolt = {
       shake: (force: number) => { if (!calm.matches) this.shaking = Math.max(this.shaking, force); },
       flash: (force: number) => { if (!calm.matches) this.onFlash(force); },
     };
-    this.mine = new Board(this.clock, jolt);
-    this.theirs = new Board(this.clock, jolt);
+    this.mine = new Board(this.clock, jolt, SKINS.mine, 'SEU MAR');
+    this.theirs = this.top = new Board(this.clock, jolt, SKINS.mine, null);
     scene.add(sun, sun.target, table, this.mine.group, this.theirs.group);
     addEventListener('resize', () => this.layout(false));
     requestAnimationFrame((now) => { this.last = now; this.frame(now); });
@@ -202,31 +209,75 @@ export class Stage {
   private get wide(): boolean { return this.battle && innerWidth > innerHeight * 1.1; }
 
   private async look(shot: Look, battle: boolean): Promise<void> {
-    if (this.shot === shot && this.battle === battle) return;
-    const still = this.wide && battle && this.battle;
-    const crossing = battle && this.battle;
+    // Already going there, perhaps: nobody plays on a board with its pieces still under the floor.
+    if (this.shot === shot && this.battle === battle) return this.changes;
+    const still = this.wide && battle && this.battle, fromHome = this.shot === 'home';
     Object.assign(this, { shot, battle });
-    await this.layout(!still, crossing ? CROSSING : undefined);
+    // The board of the first screen is nobody's.
+    if (shot === 'home') this.theirs.dress(SKINS.mine, null); else this.theirs.dress(SKINS.night, 'MAR DO RIVAL');
+    if (fromHome) this.top = this.facing;
+    const moved = this.layout(!still);
+    await Promise.all([moved, (this.changes = this.changes.then(() => this.bring()))]);
     this.arrived = performance.now();
   }
 
-  private async layout(moves: boolean, length = 0.55): Promise<void> {
+  // ---- One place for both boards
+
+  private get facing(): Board { return this.shot === 'mine' ? this.mine : this.theirs; }
+  private get apart(): boolean { return this.wide || this.shot === 'home'; }
+
+  private paintTable(from: Skin, to: Skin, k: number): void {
+    const color = new Color();
+    this.tablePaint.color.set(from.table).lerp(color.set(to.table), k);
+    (this.scene.background as Color).set(from.sky).lerp(color.set(to.sky), k);
+  }
+  /** Each board where it belongs, with nothing halfway. */
+  private arrange(): void {
+    const { mine, theirs, wide, shot, apart } = this;
+    if (this.changing) { this.change++; this.changing = false; mine.rest(); theirs.rest(); }
+    if (apart) this.top = this.facing;
+    mine.group.position.set(wide ? 11.6 : 0, 0, wide ? 1.1 : 0);
+    mine.group.scale.setScalar(wide ? 0.8 : 1);
+    theirs.group.rotation.y = shot === 'home' ? HOME_TURN : 0;
+    mine.group.visible = wide || (!apart && this.top === mine);
+    theirs.group.visible = apart || this.top === theirs;
+    const { skin } = apart ? mine : this.top;
+    this.paintTable(skin, skin, 1);
+    this.dirty = true;
+  }
+  /** The pieces of one sea go through the floor, and those of the other come out of it. */
+  private async bring(): Promise<void> {
+    const old = this.top, next = this.facing;
+    if (this.apart || old === next) return;
+    this.top = next;
+    if (calm.matches) return this.arrange();
+    const change = ++this.change;
+    this.changing = true;
+    await old.tuck();
+    if (change !== this.change) return;
+    old.group.visible = false;
+    next.group.visible = true;
+    old.rest();
+    await next.emerge(old.skin, (k) => { if (change === this.change) this.paintTable(old.skin, next.skin, k); });
+    if (change === this.change) this.changing = false;
+  }
+
+  private async layout(moves: boolean): Promise<void> {
     const w = innerWidth, h = innerHeight, { camera, mine, theirs, wide, shot, insets } = this;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    mine.group.position.set(wide ? 11.6 : 0, 0, wide ? 1.1 : shot === 'home' ? 40 : 21);
-    mine.group.scale.setScalar(wide ? 0.8 : 1);
-    theirs.group.rotation.y = shot === 'home' ? HOME_TURN : 0;
-    theirs.group.visible = shot !== 'mine' || this.battle;
+    // A change under way ends by itself, unless there is now room for both.
+    if (!this.changing || this.apart) this.arrange();
     mine.group.updateMatrixWorld();
     theirs.group.updateMatrixWorld();
-    const corners = (wide ? [theirs, mine] : [shot === 'mine' ? mine : theirs]).flatMap(({ group }) => [[-6.3, -6.3], [5.75, -6.3], [-6.3, 5.75], [5.75, 5.75]].map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(group.matrixWorld)));
+    // The plate with the name sticks out in front.
+    const front = shot === 'home' ? 5.75 : 6.35, corners = (wide ? [theirs, mine] : [shot === 'mine' ? mine : theirs]).flatMap(({ group }) => [[-6.3, -6.3], [5.75, -6.3], [-6.3, front], [5.75, front]].map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(group.matrixWorld)));
     const from = this.pose, to = this.fit(corners, shot === 'home' ? HOME_ANGLE : PLAY_ANGLE, w - insets.left - insets.right, h - insets.top - insets.bottom);
     const flight = ++this.flight;
     this.dirty = true;
     if (!moves || calm.matches) { this.pose = to; return; }
-    await this.clock.run(length, (k) => {
+    await this.clock.run(0.55, (k) => {
       if (flight !== this.flight) return;
       this.pose = { at: from.at.clone().lerp(to.at, k), to: from.to.clone().lerp(to.to, k), shiftX: MathUtils.lerp(from.shiftX, to.shiftX, k), shiftY: MathUtils.lerp(from.shiftY, to.shiftY, k) };
     }, smooth);
@@ -255,6 +306,7 @@ export class Stage {
 
   /** The cell of a board under a point of the window. `loose` also takes a point outside it. */
   cellAt(board: Board, x: number, y: number, loose = false): { column: number; row: number } | null {
+    if (!this.apart && (this.changing || board !== this.top)) return null;
     const ray = new Raycaster(), hit = new Vector3();
     ray.setFromCamera(new Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera);
     if (!ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), hit)) return null;
