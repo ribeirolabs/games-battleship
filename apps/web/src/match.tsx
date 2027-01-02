@@ -4,6 +4,7 @@ import { CARD_TEXT, CardArt, cardNews, Hand, Played, type CardNews } from './car
 import { Ending } from './ending.tsx';
 import { Clock, Exit, FleetList, SmallSea, Sound } from './parts.tsx';
 import { PauseButton, PauseScreen } from './pause.tsx';
+import { holdMusic, playMusic } from './music/music.ts';
 import type { Impact } from './scene/board.ts';
 import { sounds } from './scene/sounds.ts';
 import { cellsOfShip, nameOf, settle, SHIPS, type Shot } from './sea.ts';
@@ -57,6 +58,9 @@ export function Match(props: MatchProps) {
   // The boards can still be looked at from the last screen.
   const [back, setBack] = useState(false), over = shown.phase === 'finished';
   useEffect(() => { if (!over) setBack(false); }, [over]);
+  // Music until the last shot has landed.
+  useEffect(() => (over ? undefined : playMusic()), [over]);
+  useEffect(() => { holdMusic(paused); return () => holdMusic(false); }, [paused]);
   if (over && !back) return <Ending {...props} view={shown} onBoards={() => { setSaid(null); setCard(null); setBack(true); }} />;
   return (
     <>

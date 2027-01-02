@@ -29,8 +29,8 @@ export function App() {
   const room = screen.at === 'room' ? code : '';
   useEffect(() => history.replaceState(null, '', room ? `?room=${encodeURIComponent(room)}` : location.pathname), [room]);
   useEffect(() => {
-    addEventListener('pointerdown', wakeSound);
-    addEventListener('keydown', wakeSound);
+    // A phone counts a touch only once the finger is up.
+    for (const name of ['pointerdown', 'pointerup', 'keydown']) addEventListener(name, wakeSound);
   }, []);
   const home = () => go({ at: 'home' });
   const solo = (standing: Standing) => {

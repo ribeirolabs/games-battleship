@@ -1,6 +1,7 @@
 // Pausing: the button, and the screen while the game stands still.
 import { useEffect, useRef, useState } from 'react';
 import { otherOf, type Action, type GameView } from '@batalha-naval/rules';
+import { musicOn, setMusic } from './music/music.ts';
 import { Clock, Icon, Switch } from './parts.tsx';
 import { isMuted, setMuted } from './scene/sounds.ts';
 
@@ -18,7 +19,7 @@ interface Props {
 }
 
 export function PauseScreen({ paused, view, names, offset, act, problem, warning, onExit }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null), [off, setOff] = useState(isMuted);
+  const dialog = useRef<HTMLDialogElement>(null), [off, setOff] = useState(isMuted), [music, setOn] = useState(musicOn);
   const mine = paused.by === view.you, resume = () => act({ type: 'pause', on: false }), open = () => dialog.current?.showModal();
   useEffect(open, []);
   return (
@@ -32,6 +33,7 @@ export function PauseScreen({ paused, view, names, offset, act, problem, warning
       </>}
       {problem && <p role="alert">{problem}</p>}
       <Switch label="Som" on={!off} onChange={(on) => { setMuted(!on); setOff(!on); }} />
+      <Switch label="Música" on={music && !off} disabled={off} onChange={(on) => { setMusic(on); setOn(on); }} />
       {mine && <button className="yellow big" autoFocus onClick={resume}>Continuar</button>}
       <button className="blue" onClick={onExit}>Sair da partida</button>
       <p>{warning}</p>
