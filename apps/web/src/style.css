@@ -113,6 +113,33 @@ button:disabled { cursor: default; opacity: .55; }
 .shout.news { top: max(84px, 13%); color: #fff; font-size: min(10vw, 60px); text-shadow: 0 3px 0 #1b2233, 0 6px 0 #1b2233, 0 11px 0 #0b2b6b; animation-duration: 2.2s; }
 .shout.news small { max-width: 15em; margin-inline: auto; color: #ffcb1f; font-size: .42em; line-height: 1.15; }
 
+/* A card being played, over the board. --shows: how long, as in sea.ts. */
+.played { --band: #ffcb1f; --ink: #3b2600; position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding-bottom: 16vh; overflow: hidden; pointer-events: none; text-align: center; }
+.played.theirs { --band: #d8231b; --ink: #fff; }
+.played > * { grid-column: 1; animation: part var(--shows) both; }
+.played .rays { grid-column: auto; position: absolute; left: 50%; top: 42%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax; place-self: start; background: repeating-conic-gradient(var(--band) 0 9deg, transparent 9deg 18deg); mask: radial-gradient(closest-side, #000 12%, transparent 46%); animation: rays var(--shows) both; }
+.who { position: relative; z-index: 1; max-width: calc(100vw - 32px); padding: 8px 18px; border-radius: 12px; background: var(--band); color: var(--ink); font: 400 min(6.4vw, 30px)/1.1 var(--title); box-shadow: 0 5px 0 #0b2b6b; }
+.what { position: relative; z-index: 1; max-width: min(19em, calc(100vw - 32px)); padding: 8px 14px; border-radius: 12px; background: #0b2b6b; font-size: 17px; font-weight: 800; }
+.played .flies { perspective: 900px; animation: fromHand var(--shows) both; }
+.played.theirs .flies { animation-name: fromRival; }
+.turns { position: relative; width: min(44vw, 24vh, 200px); aspect-ratio: 5 / 7; transform-style: preserve-3d; }
+.theirs:not(.secret) .turns { animation: turn var(--shows) both; }
+.secret .turns { animation: shiver var(--shows) both; }
+.side { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; border-radius: 18px; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: inset 0 0 0 7px #fff, 0 7px 0 #8b95a5; }
+.front { background: #e9edf5; color: #0c2554; }
+.front .art { width: min(26vw, 14vh, 118px); height: auto; }
+.front strong { font: 400 min(5.4vw, 3vh, 24px)/1 var(--title); }
+.back { background: repeating-linear-gradient(45deg, #1547a6 0 12px, #0f3c8a 12px 24px); }
+.back b { font: 400 min(20vw, 11vh, 92px)/1 var(--title); color: #ffcb1f; text-shadow: 0 5px 0 #0b2b6b; }
+.theirs:not(.secret) .front, .mine .back { transform: rotateY(180deg); }
+@keyframes part { 0%, 8% { opacity: 0; scale: .5; } 20% { opacity: 1; scale: 1.08; } 26%, 84% { opacity: 1; scale: 1; } 94%, 100% { opacity: 0; scale: .9; } }
+@keyframes rays { 0% { opacity: 0; rotate: 0deg; } 18%, 80% { opacity: .8; } 100% { opacity: 0; rotate: 50deg; } }
+@keyframes fromHand { 0% { opacity: 0; translate: 0 60vh; scale: .4; rotate: 14deg; } 24% { opacity: 1; translate: 0 -12px; scale: 1.1; rotate: -4deg; } 34%, 78% { opacity: 1; translate: 0; scale: 1; rotate: -2deg; } 97% { opacity: 1; } 100% { opacity: 0; translate: 0 6vh; scale: .1; rotate: 20deg; } }
+@keyframes fromRival { 0% { opacity: 0; translate: 0 -60vh; scale: .5; rotate: -24deg; } 16% { opacity: 1; translate: 0 10px; scale: 1.1; rotate: 4deg; } 22%, 84% { opacity: 1; translate: 0; scale: 1; rotate: 2deg; } 98% { opacity: 1; } 100% { opacity: 0; translate: 0 6vh; scale: .1; rotate: -20deg; } }
+@keyframes turn { 0%, 24% { transform: none; } 32% { transform: rotateY(90deg) scale(1.15); } 42%, 100% { transform: rotateY(180deg); } }
+@keyframes shiver { 0%, 30%, 62%, 100% { rotate: 0deg; } 36%, 48% { rotate: -5deg; } 42%, 54% { rotate: 5deg; } }
+@keyframes appear { 0% { opacity: 0; } 12%, 88% { opacity: 1; } 100% { opacity: 0; } }
+
 dialog { max-height: calc(100% - 24px); overflow: auto; width: min(360px, calc(100% - 32px)); padding: 20px; border: 0; border-radius: 22px; background: var(--panel); color: inherit; box-shadow: inset 0 2px 0 #ffffff33, 0 6px 0 #0a2a63; }
 dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: #06183bb0; }
@@ -161,5 +188,6 @@ body:has(.pause) .shout { animation-play-state: paused; }
   .big { min-height: 48px; }
   .frame.aside { gap: 8px; }
   .title { font-size: 26px; }
+  .played { padding-bottom: 0; gap: 8px; }
 }
-@media (prefers-reduced-motion: reduce) { .chip.new, .shout { animation: none; } .switch input::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chip.new, .shout { animation: none; } .played > *, .played.theirs .flies { animation-name: appear; } .played .rays, .played .turns { animation: none !important; } .played .rays { display: none; } .theirs:not(.secret) .turns { transform: rotateY(180deg); } .switch input::before { transition: none; } }

@@ -2,10 +2,11 @@
 import { Color, DirectionalLight, Mesh, MathUtils, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SIZE, type Fleet, type GameView, type SeaView } from '@batalha-naval/rules';
-import { newShots, type Shot } from '../sea.ts';
+import { CARD_SHOWS, newShots, type Shot } from '../sea.ts';
 import { Board, type Impact } from './board.ts';
 import { Clock, smooth } from './clock.ts';
 import { COLORS, plastic } from './models.ts';
+import { sounds } from './sounds.ts';
 
 /** home: the other's board as a picture. mine, theirs: that board. On a wide window a battle always shows both. */
 export type Look = 'home' | 'mine' | 'theirs';
@@ -141,6 +142,21 @@ export class Stage {
     }
     if (before?.phase === 'battle') {
       this.onCards(view);
+      const played = view.moves.find((move) => move.type === 'card');
+      if (played) {
+        const own = played.player === you, { card } = played;
+        // To the sea where it happens, while the card is over it: what is hidden or moved is in the player's own.
+        const at = (!card || card === 'mirror' || card === 'mines' || card === 'manoeuvre') === own ? 'mine' : 'theirs', board = this[at];
+        sounds.play(own);
+        this.theirs.aim([]);
+        this.mine.aim([]);
+        await Promise.all([this.look(at, true), this.clock.wait(own ? CARD_SHOWS.mine : CARD_SHOWS.theirs)]);
+        if (gone()) return;
+        if (!card) await board.stir();
+        else if (card === 'sonar') await board.sweep(own);
+        else if (card === 'salvo') await board.load();
+        if (gone()) return;
+      }
       // First where the shot fell, then what it set off in the other sea.
       for (const player of before.turn?.player === you ? [other, you] as const : [you, other] as const) {
         const sea = view.seas[player], board = player === you ? this.mine : this.theirs;

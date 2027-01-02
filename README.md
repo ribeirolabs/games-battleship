@@ -83,6 +83,6 @@ Modo opcional: `settings.cards: 1`. As regras de cada uma estão em [`cards.ts`]
 - Pausa: para o jogo para os dois, a qualquer momento. Contra o computador, sem limite. Online, cada um pode pausar 2 vezes por partida, por até 2 minutos; só quem pausou volta antes disso. O tabuleiro fica coberto, e o relógio continua de onde estava (com 5 s, no mínimo).
 - Quem é tirado da sala durante a partida perde. Ninguém assiste: a sala tem dois lugares.
 - No fim, as duas frotas aparecem.
-- Cartas: o adversário só sabe que você jogou uma e se algo foi escondido, não qual nem onde. Na Manobra, ele sabe também qual acerto virou água.
+- Cartas: o adversário vê quando você joga Manobra, Sonar ou Salva. Do Sonar, não sabe para onde você olhou; da Manobra, sabe qual acerto virou água. De Espelho e Minas, só sabe que algo foi escondido, não o quê nem onde.
 - Duas minas na mesma vez custam uma vez só. Quem acerta uma mina no primeiro tiro da Salva ainda dá o segundo.
 - Cartas não aumentam o tempo da vez. O segundo tiro da Salva tem um relógio novo.
