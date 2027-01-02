@@ -107,6 +107,24 @@ button:disabled { cursor: default; opacity: .55; }
 .fire { flex: 1; min-height: 56px; padding: 0 10px; font-size: 18px; line-height: 1.15; }
 .hand { display: flex; gap: 8px; }
 .hand > :is(.chip, .next) { flex: none; width: 56px; height: 56px; }
+/* Options being compared. */
+.battle.tap { align-items: center; justify-content: space-between; }
+.battle.tap .fleet { margin-left: auto; }
+.battle.peek { align-items: flex-end; justify-content: space-between; margin-bottom: -6px; }
+.battle.peek .hand { gap: 0; }
+.battle.peek .hand > :is(.chip, .next) { width: 62px; height: 78px; margin-right: -12px; border: 3px solid #fff; transform-origin: 50% 120%; rotate: -7deg; }
+.battle.peek .hand > :nth-child(2) { rotate: 3deg; }
+.battle.peek .hand > :nth-child(3) { rotate: 12deg; }
+.battle.peek .hand > .next { border: 3px dashed #ffffff66; box-shadow: none; }
+.round { margin-left: auto; display: grid; place-content: center; width: 84px; height: 84px; padding: 0; border-radius: 50%; font-size: 17px; line-height: 1.1; }
+.round small { font: 400 20px/1.1 var(--title); }
+.peek { position: relative; }
+.count { display: flex; align-items: center; gap: 8px; font: 400 20px/1 var(--title); }
+.count svg { width: 34px; fill: #c3cad5; }
+.peek .fleet { position: absolute; left: 0; top: 0; width: min(232px, calc(100vw - 148px)); opacity: 0; visibility: hidden; translate: -24px 0; animation: none; transition: .22s; pointer-events: none; }
+.peek.open .fleet { opacity: 1; visibility: visible; translate: 0 0; }
+.peek .count { transition: opacity .2s; }
+.peek.open .count { opacity: 0; }
 /* Over the sea, so that the board stays where it is. */
 .bar { position: relative; }
 .need { position: absolute; left: 0; top: calc(100% + 8px); padding: 6px 12px; border-radius: 10px; background: var(--deep); }

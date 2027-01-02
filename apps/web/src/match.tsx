@@ -8,7 +8,11 @@ import { sounds } from './scene/sounds.ts';
 import { cellsOfShip, nameOf, settle, SHIPS, type Shot } from './sea.ts';
 import { Frame, useTable } from './table.tsx';
 
+/** Ways to lay out the battle, to compare. top: fleet above, hand and button below. tap: no button, hand and fleet below. peek: the fleet only when it is hit. */
+export type Layout = 'top' | 'tap' | 'peek';
+
 interface MatchProps {
+  layout?: Layout;
   view: GameView;
   /** By player. */
   names: string[];
@@ -67,13 +71,13 @@ interface News extends CardNews { id: number }
 interface Said { what: Impact; shot: Shot; mine: boolean }
 
 /** `fleet` takes the place of the words, which are then only read aloud, and `need` is the one line that must still be seen. */
-function Bar({ title, note, tall = false, fleet, need, view, offset, act, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'act' | 'onExit'> & { title: string; note: string; tall?: boolean; fleet?: ReactNode; need?: string | null; warning: string | null }) {
+function Bar({ title, note, tall = false, quiet = false, fleet, need, view, offset, act, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'act' | 'onExit'> & { title: string; note: string; tall?: boolean; quiet?: boolean; fleet?: ReactNode; need?: string | null; warning: string | null }) {
   return (
     <div className="bar">
       {fleet}
-      <div className={fleet ? 'hidden' : tall ? 'status tall' : 'status'} role="status"><h1>{title}</h1><p>{note}</p></div>
+      <div className={quiet ? 'hidden' : tall ? 'status tall' : 'status'} role="status"><h1>{title}</h1><p>{note}</p></div>
       <span className="tools">{view.deadline !== null && <Clock until={view.deadline - offset} />}{view.phase === 'finished' || view.pauses === 0 ? <Sound /> : <PauseButton onPause={() => act({ type: 'pause', on: true })} />}<Exit warning={warning} onExit={onExit} /></span>
-      {fleet && need && <p className="need" aria-hidden="true">{need}</p>}
+      {quiet && need && <p className="need" aria-hidden="true">{need}</p>}
     </div>
   );
 }
@@ -197,7 +201,7 @@ function withShot(sea: SeaView, { what, shot: { cell, sunk } }: Said, next: SeaV
   return { ...sea, hits: sea.hits.includes(cell) ? sea.hits : [...sea.hits, cell], sunk: sea.sunk.map((berth, ship) => (what === 'sunk' && ship === sunk ? next.sunk[ship]! : berth)) };
 }
 
-function Battle({ view, shown, said, fresh, news, names, offset, act, problem, present, solo, warning, onExit, again }: MatchProps & { shown: GameView; said: Said | null; /** The same, until `shown` has it. */ fresh: Said | null; news: News | null }) {
+function Battle({ view, shown, said, fresh, news, names, offset, act, problem, present, solo, warning, onExit, again, layout = 'top' }: MatchProps & { shown: GameView; said: Said | null; /** The same, until `shown` has it. */ fresh: Said | null; news: News | null }) {
   const { you, turn, seas, phase, winner, cards } = shown, table = useTable(), other = names[otherOf(you)]!, of = solo ? 'do computador' : `de ${other}`, theirs = seas[otherOf(you)], mine = seas[you];
   const [aimed, setAimed] = useState<number | null>(null), [sent, setSent] = useState<'shot' | 'card' | null>(null), [playing, setPlaying] = useState<Playing | null>(null);
   const yours = phase === 'battle' && shown === view && turn?.player === you, fired = (cell: number) => theirs.hits.includes(cell) || theirs.misses.includes(cell);
@@ -262,7 +266,10 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
   const tap = (e: PointerEvent) => {
     if (playing && !placing) return setPlaying(null);
     const at = table?.cellAt(atHome ? table.mine : table.theirs, e.clientX, e.clientY);
-    if (at) (placing ? choose : aim)(at.row * SIZE + at.column);
+    if (!at) return;
+    const cell = at.row * SIZE + at.column;
+    if (layout === 'tap' && !placing && cell === target) return fire();
+    (placing ? choose : aim)(cell);
   };
   const cursor = useRef(44);
   const key = (e: KeyboardEvent) => {
@@ -286,12 +293,14 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
   // What nothing else on the screen tells.
   const need = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : null);
   const shots = theirs.hits.length + theirs.misses.length;
+  const hint = need ?? (layout !== 'tap' || !yours || sent || placing ? null : target !== null ? `Toque de novo em ${nameOf(target)} para atirar` : turn!.shots > 1 ? `${turn!.shots} tiros` : null);
+  const strip = <FleetStrip key={home ? 'mine' : 'theirs'} title={home ? 'Sua frota' : `Frota ${of}`} sea={sea} blow={blow} />;
   const note = need ?? (news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
   return (
     <Frame
       top={<Bar
-        title={title} note={phase === 'finished' ? need ?? '' : note} need={need} view={view} offset={offset} act={act} warning={phase === 'finished' ? null : warning} onExit={onExit}
-        fleet={phase !== 'finished' && <FleetStrip key={home ? 'mine' : 'theirs'} title={home ? 'Sua frota' : `Frota ${of}`} sea={sea} blow={blow} />}
+        title={title} note={phase === 'finished' ? need ?? '' : note} need={hint} view={view} offset={offset} act={act} warning={phase === 'finished' ? null : warning} onExit={onExit}
+        quiet={phase !== 'finished'} fleet={phase === 'finished' || layout === 'tap' ? null : layout === 'peek' ? <Peek key={home ? 'mine' : 'theirs'} sea={sea} blow={blow}>{strip}</Peek> : strip}
       />}
       panel={playing ? (
         <div className="playing">
@@ -309,9 +318,9 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
             <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
           </div>
         ) : (
-          <div className="battle">
+          <div className={`battle ${layout}`}>
             {cards && <Hand cards={cards} onOpen={open} act={act} />}
-            <button className="red fire" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? (turn!.shots > 1 ? `Escolha uma casa: ${turn!.shots} tiros` : 'Escolha uma casa') : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>
+            {layout === 'tap' ? strip : layout === 'peek' ? <button className="red round" disabled={target === null || !!sent} onClick={fire}>{target !== null && <small>{nameOf(target)}</small>}{sent ? 'Fogo!' : !yours ? 'Espere' : target !== null ? 'Fogo!' : 'Mire'}</button> : <button className="red fire" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? (turn!.shots > 1 ? `Escolha uma casa: ${turn!.shots} tiros` : 'Escolha uma casa') : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>}
           </div>
         )
       )}
@@ -321,6 +330,24 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
         : news ? <p key={news.id} className="shout news" aria-hidden="true">{news.title}<small>{news.text}</small></p>
         : said?.what === 'sunk' && <p key={`${said.mine}-${said.shot.cell}`} className={said.mine ? 'shout lost' : 'shout'} aria-hidden="true">{said.mine ? 'Perdeu!' : 'Afundou!'}<small>{SHIPS[said.shot.sunk!]}</small></p>}
     </Frame>
+  );
+}
+
+/** How many ships are left, and the ships themselves for a moment after each hit or when asked for. */
+function Peek({ sea, blow, children }: { sea: SeaView; blow: Blow | null; children: ReactNode }) {
+  const [open, setOpen] = useState(false), at = blow && `${blow.cell} ${blow.sunk}`, first = useRef(at);
+  useEffect(() => {
+    if (at === first.current) return;
+    first.current = null;
+    if (at) setOpen(true);
+  }, [at]);
+  useEffect(() => { if (!open) return; const timer = setTimeout(() => setOpen(false), 2_800); return () => clearTimeout(timer); }, [open, at]);
+  const left = sea.sunk.filter((berth) => !berth).length;
+  return (
+    <div className={open ? 'peek open' : 'peek'}>
+      <button className="count" aria-label={`${left} navios no mar`} aria-expanded={open} onClick={() => setOpen(!open)}><svg viewBox="0 -10 40 20" aria-hidden="true"><path d="M2 -7Q2 -9 5 -9H23Q34 -8 38 0Q34 8 23 9H5Q2 9 2 7Z" /></svg>{left}</button>
+      {children}
+    </div>
   );
 }
 
