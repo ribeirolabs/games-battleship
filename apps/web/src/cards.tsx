@@ -55,9 +55,9 @@ export function Hand({ cards, onOpen, act }: { cards: NonNullable<GameView['card
   const full = hand.length >= HAND_SIZE;
   return (
     <div className="hand" role="group" aria-label="Suas cartas">
-      {hand.map((card, i) => <button key={`${card}-${i}`} className="chip" onClick={() => onOpen(card)}><CardArt card={card} />{CARD_TEXT[card].name}</button>)}
-      {offer ? <button className="chip new" onClick={() => setChoosing(true)}>Nova carta!</button>
-        : hand.length < HAND_SIZE && <span className="next" role="img" aria-label={`${misses} de ${MISSES_PER_CARD} tiros na água para a próxima carta`}><small>Próxima carta</small><i>{Array.from({ length: MISSES_PER_CARD }, (_, i) => <b key={i} className={i < misses ? 'on' : ''} />)}</i></span>}
+      {hand.map((card, i) => <button key={`${card}-${i}`} className="chip" aria-label={CARD_TEXT[card].name} onClick={() => onOpen(card)}><CardArt card={card} /></button>)}
+      {offer ? <button className="chip new" aria-label="Nova carta" onClick={() => setChoosing(true)}>+</button>
+        : hand.length < HAND_SIZE && <span className="next" role="img" aria-label={`${misses} de ${MISSES_PER_CARD} tiros na água para a próxima carta`}><i>{Array.from({ length: MISSES_PER_CARD }, (_, i) => <b key={i} className={i < misses ? 'on' : ''} />)}</i></span>}
       <Sheet open={choosing && !!offer} title={wanted ? 'Trocar por qual?' : 'Escolha uma carta'} onClose={() => { setChoosing(false); setWanted(null); }}>
         {wanted && <p>Sua mão está cheia. Uma carta sai para entrar {CARD_TEXT[wanted].name}.</p>}
         <div className="faces">{(wanted ? hand : offer?.cards ?? []).map((card, i) => <Face key={`${card}-${i}`} card={card} onPick={() => (wanted ? pick(wanted, card) : full ? setWanted(card) : pick(card))} />)}</div>

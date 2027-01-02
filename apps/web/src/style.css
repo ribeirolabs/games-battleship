@@ -30,7 +30,7 @@ button:disabled { cursor: default; opacity: .55; }
 .frame > footer { min-height: 0; max-height: 100%; }
 .frame :is(button, .card, .panel, dialog) { pointer-events: auto; }
 .bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.tools { display: flex; gap: 8px; align-items: center; flex: none; }
+.tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
 .title { font: 400 min(11.5vw, 54px)/.98 var(--title); text-shadow: 0 2px 0 #0b2b6b, 0 5px 0 #0b2b6b; }
 .title span { display: block; color: #ffcb1f; }
 .menu { display: grid; gap: 14px; }
@@ -69,16 +69,26 @@ button:disabled { cursor: default; opacity: .55; }
 .clock { min-width: 56px; height: 48px; padding: 0 8px; display: grid; place-items: center; border-radius: 14px; background: var(--deep); font-weight: 800; font-variant-numeric: tabular-nums; }
 .clock.late { background: #d8231b; }
 .ship { text-align: center; }
-.seas { display: grid; grid-template-columns: 124px 1fr; gap: 14px; align-items: center; }
-.small-sea { width: 100%; display: block; border-radius: 8px; background: #0a2a63; }
-.fleet h2 { font-size: 14px; font-weight: 800; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fleet li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
-.fleet i { display: flex; gap: 2px; }
-.fleet b { width: 9px; height: 9px; border-radius: 3px; background: #a9b2bf; }
-.fleet .sunk { color: #a9c0ec; }
-.fleet .sunk span:first-child { text-decoration: line-through; }
-.fleet .sunk b { background: #ee2218; }
-.battle > .fleet { display: none; }
+/* The ships still at sea, in a tray as high as the buttons next to it. --cells: of its longest row. */
+.fleet { flex: 0 1 calc(var(--cells) * 21px + 15px); min-height: 48px; display: grid; align-content: center; gap: 2px; padding: 3px 5px 3px 10px; border-radius: 14px; background: #0a2352; box-shadow: inset 0 3px 0 #00000055, 0 1px 0 #ffffff40; animation: swap .3s both; transition: flex-basis .3s; }
+.fleet ul { display: flex; }
+.fleet li { flex: none; width: calc(var(--length) / var(--cells) * 100%); padding-right: 5px; }
+.fleet svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 2px 0 #06183b88); }
+.hull { fill: #8b95a5; }
+.deck { fill: #c3cad5; }
+.pit { fill: #222a38; }
+.peg { fill: #ff3327; stroke: #7e0d0a; stroke-width: 1; }
+/* A hit jolts the ship, or all of them when nobody may know which one it was. */
+.struck svg, .jolted svg { animation: jolt .5s both; }
+.jolted li:nth-child(even) svg { animation-delay: .05s; }
+.sinks svg { animation: sinks 1.3s both; }
+.sinks .hull, .sinks .deck { animation: burn 1.3s both; }
+.peg.new, .sinks .peg { transform-box: fill-box; transform-origin: center; animation: plug .4s both; }
+@keyframes swap { 0% { opacity: 0; translate: 0 8px; } }
+@keyframes jolt { 0% { translate: 0 0; rotate: 0deg; } 15% { translate: 0 -7px; rotate: -5deg; } 40% { translate: 0 3px; rotate: 4deg; } 65% { translate: 0 -2px; rotate: -2deg; } 100% { translate: 0 0; rotate: 0deg; } }
+@keyframes sinks { 0% { translate: 0 0; rotate: 0deg; scale: 1; } 12% { translate: 0 -8px; rotate: -6deg; scale: 1.15; } 28% { translate: 0 -3px; rotate: 5deg; scale: 1.1; } 55% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; } 100% { translate: 0 16px; rotate: 24deg; scale: .7; opacity: 0; } }
+@keyframes burn { 0%, 25% { fill: #ffcb1f; } 45% { fill: #ff8a1f; } 70%, 100% { fill: #8e1510; } }
+@keyframes plug { 0% { scale: 0; } 60% { scale: 1.6; } 100% { scale: 1; } }
 
 .shout { position: fixed; left: 0; right: 0; top: 34%; text-align: center; pointer-events: none; font: 400 min(15vw, 92px)/1 var(--title); color: #ffcb1f; text-shadow: 0 3px 0 #c98d05, 0 6px 0 #c98d05, 0 11px 0 #0b2b6b; animation: shout 1.5s both; }
 .shout small { display: block; margin-top: 14px; font-size: .36em; color: #fff; text-shadow: 0 3px 0 #0b2b6b; }
@@ -89,16 +99,26 @@ button:disabled { cursor: default; opacity: .55; }
 .art { display: block; flex: none; width: 48px; height: 48px; }
 .link { justify-self: start; min-height: 36px; padding: 0; background: none; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
 .link:active:not(:disabled) { box-shadow: none; }
-.controls { display: grid; gap: 12px; }
+.battle { display: flex; gap: 8px; }
+.fire { flex: 1; min-height: 56px; padding: 0 10px; font-size: 18px; line-height: 1.15; }
 .hand { display: flex; gap: 8px; }
-.hand > * { flex: 1; }
-.chip { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; background: #e9edf5; color: #0c2554; font-weight: 800; --edge: #8b95a5; }
-.chip .art { width: 32px; height: 32px; }
-.chip.new { --edge: #b87f00; background: #ffcb1f; color: #3b2600; animation: nudge 1.6s infinite; }
+.hand > :is(.chip, .next) { flex: none; width: 56px; height: 56px; }
+/* Over the sea, so that the board stays where it is. */
+.bar { position: relative; }
+.need { position: absolute; left: 0; top: calc(100% + 8px); padding: 6px 12px; border-radius: 10px; background: var(--deep); }
+.playing { display: grid; gap: 10px; }
+.playing .row { gap: 8px; }
+.playing .about { gap: 10px; text-shadow: 0 1px 0 #0b2b6b; }
+.playing .about .art { width: 44px; height: 44px; }
+.playing .about h2 { font-size: 18px; }
+.playing .about p { font-size: 15px; line-height: 1.25; }
+.chip { display: grid; place-items: center; padding: 0; background: #e9edf5; color: #0c2554; --edge: #8b95a5; }
+.chip .art { width: 40px; height: 40px; }
+.chip.new { --edge: #b87f00; background: #ffcb1f; color: #3b2600; font: 400 30px/1 var(--title); animation: nudge 1.6s infinite; }
 @keyframes nudge { 0%, 70%, 100% { rotate: 0deg; scale: 1; } 78% { rotate: -2.5deg; scale: 1.05; } 88% { rotate: 2.5deg; scale: 1.05; } }
-.next { min-height: 48px; display: grid; place-content: center; justify-items: center; gap: 4px; border-radius: 14px; background: #0a2a63; }
-.next i { display: flex; gap: 5px; }
-.next b { width: 11px; height: 11px; border-radius: 50%; background: #1d4a9c; }
+.next { display: grid; place-content: center; border-radius: 14px; background: #0a2a63; }
+.next i { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: 40px; }
+.next b { width: 10px; height: 10px; border-radius: 50%; background: #1d4a9c; }
 .next b.on { background: #fff; }
 .about { display: flex; gap: 14px; align-items: center; }
 .about .art { width: 64px; height: 64px; }
@@ -113,10 +133,10 @@ button:disabled { cursor: default; opacity: .55; }
 .shout.news small { max-width: 15em; margin-inline: auto; color: #ffcb1f; font-size: .42em; line-height: 1.15; }
 
 /* A card being played, over the board. --shows: how long, as in sea.ts. */
-.played { --band: #ffcb1f; --ink: #3b2600; position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding-bottom: 16vh; overflow: hidden; pointer-events: none; text-align: center; }
+.played { --band: #ffcb1f; --ink: #3b2600; position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding-bottom: 2vh; overflow: hidden; pointer-events: none; text-align: center; }
 .played.theirs { --band: #d8231b; --ink: #fff; }
 .played > * { grid-column: 1; animation: part var(--shows) both; }
-.played .rays { grid-column: auto; position: absolute; left: 50%; top: 42%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax; place-self: start; background: repeating-conic-gradient(var(--band) 0 9deg, transparent 9deg 18deg); mask: radial-gradient(closest-side, #000 12%, transparent 46%); animation: rays var(--shows) both; }
+.played .rays { grid-column: auto; position: absolute; left: 50%; top: 49%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax; place-self: start; background: repeating-conic-gradient(var(--band) 0 9deg, transparent 9deg 18deg); mask: radial-gradient(closest-side, #000 12%, transparent 46%); animation: rays var(--shows) both; }
 .who { position: relative; z-index: 1; max-width: calc(100vw - 32px); padding: 8px 18px; border-radius: 12px; background: var(--band); color: var(--ink); font: 400 min(6.4vw, 30px)/1.1 var(--title); box-shadow: 0 5px 0 #0b2b6b; }
 .what { position: relative; z-index: 1; max-width: min(19em, calc(100vw - 32px)); padding: 8px 14px; border-radius: 12px; background: #0b2b6b; font-size: 17px; font-weight: 800; }
 .played .flies { perspective: 900px; animation: fromHand var(--shows) both; }
@@ -147,7 +167,7 @@ dialog h2 { font: 400 22px/1.15 var(--title); }
 .pause[open] { padding: 24px 20px 26px; }
 /* A pause is no time to study the board when someone is waiting. */
 .pause.covers::backdrop { background: #0c3077; }
-body:has(.pause) :is(.shout, .played, .played *) { animation-play-state: paused !important; }
+body:has(.pause) :is(.fleet *, .shout, .played, .played *) { animation-play-state: paused !important; }
 .broken { position: fixed; inset: 0; display: grid; place-content: center; gap: 16px; padding: 24px; max-width: 480px; margin: auto; }
 
 /* The end of a match. The title waits for the peg of scene/finale.ts. */
@@ -181,28 +201,17 @@ body:has(.pause) :is(.shout, .played, .played *) { animation-play-state: paused 
 @keyframes rise { 0% { opacity: 0; translate: 0 70px; } 100% { opacity: 1; translate: 0; } }
 @keyframes pop { 0% { scale: .4; opacity: 0; } 60% { scale: 1.1; opacity: 1; } 100% { scale: 1; } }
 
-/* Side by side: the other's board and yours, so the small one is not needed. */
+/* Side by side: the other's board and yours. */
 @media (min-aspect-ratio: 11/10) {
   .frame.aside { justify-content: center; align-items: flex-start; gap: 24px; padding-left: max(4vw, calc(env(safe-area-inset-left) + 14px)); }
   .frame.aside > * { width: min(44%, 440px); }
   .frame:not(.aside) > header { max-width: 1180px; }
-  .panel.battle { grid-template-columns: 1fr 1.2fr 1fr; align-items: center; gap: 24px; }
-  .frame:has(.battle) > footer { max-width: 1000px; }
-  .battle .seas { display: block; }
-  .battle .small-sea { display: none; }
-  .battle > .fleet { display: block; }
-  .frame:has(.playing) > footer { max-width: 560px; }
+  .frame:has(.fleet) > header { max-width: 560px; }
 }
 @media (max-height: 700px) and (max-aspect-ratio: 11/10) {
-  .with-cards .small-sea { width: 78px; }
-  .with-cards .seas { grid-template-columns: 78px 1fr; }
-  .with-cards .fleet li { font-size: 12px; line-height: 13px; }
-  .controls { gap: 8px; }
   .card { gap: 8px; }
   .switch, .choice { min-height: 38px; }
   .link { min-height: 30px; }
-  .seas { grid-template-columns: 92px 1fr; }
-  .fleet li { font-size: 13px; line-height: 16px; }
   .panel { padding: 12px; gap: 10px; }
   .big { min-height: 52px; }
   .title { font-size: min(10vw, 44px); }
@@ -210,14 +219,12 @@ body:has(.pause) :is(.shout, .played, .played *) { animation-play-state: paused 
 /* A phone lying down. */
 @media (max-height: 480px) {
   .panel { padding: 10px 14px; }
-  .battle .fleet { display: none !important; }
-  .panel.battle { display: block; }
   .ship { display: none; }
-  .panel:not(.battle) { grid-template-columns: 1fr 2fr; }
+  .panel { grid-template-columns: 1fr 2fr; }
   .big { min-height: 48px; }
   .frame.aside { gap: 8px; }
   .title { font-size: 26px; }
   .played { padding-bottom: 0; gap: 8px; }
 }
-@media (prefers-reduced-motion: reduce) { .chip.new, .shout { animation: none; } .played > *, .played.theirs .flies { animation-name: appear; } .played .rays, .played .turns { animation: none !important; } .played .rays { display: none; } .theirs:not(.secret) .turns { transform: rotateY(180deg); } .switch input::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chip.new, .shout, .fleet, .fleet * { animation: none !important; } .played > *, .played.theirs .flies { animation-name: appear; } .played .rays, .played .turns { animation: none !important; } .played .rays { display: none; } .theirs:not(.secret) .turns { transform: rotateY(180deg); } .switch input::before { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .ending, .ending * { animation: none !important; } .told .result { opacity: 1; } .sweep { display: none; } }
