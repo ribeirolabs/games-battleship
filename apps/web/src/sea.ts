@@ -5,6 +5,9 @@ export const SHIPS = ['Porta-aviões', 'Encouraçado', 'Cruzador', 'Submarino', 
 export const nameOf = (cell: number) => `${String.fromCharCode(65 + (cell % SIZE))}${Math.floor(cell / SIZE) + 1}`;
 export const cellsOfShip = (ship: number, berth: Berth): number[] => cellsOf(FLEET[ship]!.length, berth) ?? [];
 
+/** How long a card stays over the board when it is played, seconds: yours, which you know, and the other's, which is news. */
+export const CARD_SHOWS = { mine: 1.3, theirs: 2.2 };
+
 export interface Shot { cell: number; hit: boolean; /** The ship that went down with it. */ sunk: number | null }
 
 /** The shots in `next` that are not in `shown` yet. A view may skip some, as after losing the signal, so never rely on `moves` for this. */
