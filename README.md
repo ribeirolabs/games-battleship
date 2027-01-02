@@ -62,13 +62,13 @@ Modo opcional: `settings.cards: 1`. As regras de cada uma estão em [`cards.ts`]
 | `mirror`, Espelho | Escondido na sua água. Um tiro ali mostra a você o 3 × 3 em volta da mesma casa do adversário | Não |
 | `mines`, Minas | Duas, escondidas na sua água. Quem atira em uma perde a próxima vez | Não |
 | `manoeuvre`, Manobra | Um navio atingido uma única vez vai para outro lugar, consertado. O acerto antigo vira água | Sim |
-| `sonar`, Sonar | Mostra um 2 × 2 do adversário | Sim |
+| `sonar`, Sonar | Mostra um 2 × 2 do adversário e continua ligado: se um navio entrar ou sair dali, aparece | Sim |
 | `salvo`, Salva | Um tiro a mais nesta vez | Não |
 
 - A cada 5 tiros na água vem uma carta sorteada, diferente das que estão na mão, e vai direto para ela (`dealt`, em `moves`). A mão tem no máximo 2.
 - Com a mão cheia, a carta fica em `view.cards.offer` e a partida espera (`view.choosing`) até a ação `swap` dizer qual sai, ou `null` para ficar com as que tem.
 - A ação `card` joga uma, antes do primeiro tiro da vez (`view.turn.mayPlay`).
-- `seas[x].seen` são as casas mostradas sem tiro. `old`: um navio mudou de lugar depois, então pode não ser mais assim.
+- `seas[x].seen` são as casas mostradas sem tiro. As do Sonar estão sempre como são agora. `old`, só no que o Espelho mostrou: um navio mudou de lugar depois, então pode não ser mais assim.
 - `seas[x].traps`: no seu mar, todas as suas; no do adversário, só as que já levaram tiro.
 - `canHide`, `manoeuvresFor` e `squareAt` dizem à tela onde cada carta pode ir.
 

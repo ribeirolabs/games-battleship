@@ -8,7 +8,7 @@ export const CARD_TEXT: Record<Card, { name: string; does: string }> = {
   mirror: { name: 'Espelho', does: 'Esconda na sua água. Se o rival atirar nele, você vê as 9 casas em volta do mesmo ponto no mar dele.' },
   mines: { name: 'Minas', does: 'Esconda duas na sua água. Quem atirar em uma perde a próxima vez.' },
   manoeuvre: { name: 'Manobra', does: 'Mude de lugar um navio atingido uma vez só. Ele volta inteiro. Gasta o seu tiro.' },
-  sonar: { name: 'Sonar', does: 'Veja 4 casas do mar do rival. Gasta o seu tiro.' },
+  sonar: { name: 'Sonar', does: 'Vigie 4 casas do mar do rival até o fim. Gasta o seu tiro.' },
   salvo: { name: 'Salva', does: 'Dê um tiro a mais nesta vez.' },
 };
 

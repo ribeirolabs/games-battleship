@@ -16,7 +16,7 @@ export interface SeaView {
   ready: boolean;
   /**
    * Cells shown by a card and not shot at yet: what you were shown of the other's sea, or what you know they were shown of yours.
-   * `old`: a ship has moved since, so it may have changed.
+   * What a sonar shows is always as it is now. `old`: shown by a mirror, and a ship has moved since, so it may have changed.
    */
   seen: (Glimpse & { old: boolean })[];
   /** All of them in your own sea. In the other's only those that were shot at, until the match is over. */
@@ -92,10 +92,11 @@ export function viewFor(g: Game, you: Player): GameView {
   };
 }
 
-/** The last time each cell was shown. The owner of the sea must not notice where a sonar looked, not even by a newer look at the same cell. */
-function glimpses({ seen, shots, moved }: Side, own: boolean): SeaView['seen'] {
+/** Each cell that was shown: as it is now under a sonar, which stays on, or else as it was the last time. The owner of the sea must not notice where a sonar looked, not even by a newer look at the same cell. */
+function glimpses({ fleet, seen, shots, moved }: Side, own: boolean): SeaView['seen'] {
   const last = new Map(seen.filter((s) => (!own || s.open) && !shots.includes(s.cell)).map((s) => [s.cell, s]));
-  return [...last.values()].map(({ cell, ship, moved: then }) => ({ cell, ship, old: then < moved }));
+  const watched = new Set(own ? [] : seen.filter((s) => !s.open).map((s) => s.cell));
+  return [...last.values()].map(({ cell, ship, moved: then }) => (watched.has(cell) ? { cell, ship: shipAt(fleet, cell) !== null, old: false } : { cell, ship, old: then < moved }));
 }
 
 /** A move as `you` may hear of it: whole, without its secret, or not at all. */

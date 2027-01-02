@@ -5,7 +5,7 @@ import { hitsOn, otherOf, type Game, type GameRefusal, type Player, type Side } 
  * mirror: hides in your own water. A shot there shows you the 3 by 3 around the same cell of the shooter's sea.
  * mines: two, hidden in your own water. Whoever shoots at one loses their next turn.
  * manoeuvre: a ship that was hit exactly once goes elsewhere, mended. Takes the place of the shot.
- * sonar: shows a 2 by 2 of the other's sea. Takes the place of the shot.
+ * sonar: shows a 2 by 2 of the other's sea, and stays on: a ship that moves in or out later shows too. Takes the place of the shot.
  * salvo: one more shot this turn.
  */
 export const CARDS = ['mirror', 'mines', 'manoeuvre', 'sonar', 'salvo'] as const;
@@ -36,7 +36,7 @@ export interface Glimpse { cell: number; ship: boolean }
 export interface StoredGlimpse extends Glimpse {
   /** The owner of the sea knows of it too: it came from a mirror, not from a sonar. */
   open: boolean;
-  /** `Side.moved` at that time. When a ship has moved since, this may no longer be true. */
+  /** `Side.moved` at that time. When a ship has moved since, this may no longer be true. A sonar does not go by it: see `viewFor`. */
   moved: number;
 }
 
