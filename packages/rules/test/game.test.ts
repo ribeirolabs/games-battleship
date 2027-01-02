@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import {
-  AWAY_SECONDS, CELLS, cellsOf, createGame, DEFAULT_SETTINGS, FLEET, GRACE_MS, isLegal, otherOf, randomFleet, readAction, readSettings, SOLO_SETTINGS, step, viewFor, wakeAt,
+  AWAY_SECONDS, CELLS, cellsOf, createGame, DEFAULT_SETTINGS, FLEET, GRACE_MS, isLegal, otherOf, PAUSE_SECONDS, PAUSES, randomFleet, readAction, readSettings, restoreGame, SOLO_SETTINGS, step, viewFor, wakeAt,
   type Fleet, type Game, type GameEvent, type Player, type Settings,
 } from '../src/index.ts';
 import { seeded } from './seeded.ts';
@@ -174,12 +174,68 @@ test('leaving for good gives the other one the match', () => {
   expect(h.run({ type: 'leave', player: 1 })).toBe('ignored');
 });
 
+test('a pause stops the clock, and only who asked for it ends it early', () => {
+  const h = battle(), { current, turn } = h.game, other = otherOf(current), pause = (player: Player, on: boolean) => h.run({ type: 'action', player, action: { type: 'pause', on } });
+  h.now += 12_000;
+  expect(pause(other, true)).toBe('done');
+  expect(viewFor(h.game, current)).toMatchObject({ deadline: null, paused: { by: other, until: h.now + PAUSE_SECONDS * 1000 }, pauses: PAUSES });
+  expect(pause(current, true)).toBe('ignored');
+  expect(pause(current, false)).toBe('ignored');
+  expect(h.run({ type: 'action', player: current, action: { type: 'fire', turn, cell: 99 } })).toBe('ignored');
+  h.now += 60_000;
+  expect(h.run({ type: 'wake' })).toBe('ignored');
+  expect(pause(other, false)).toBe('done');
+  expect(h.game).toMatchObject({ turn, paused: null, deadline: h.now + 18_000 });
+  // Ends by itself, with a moment to come back, and not more often than allowed.
+  h.now += 17_000;
+  for (let n = 1; n < PAUSES; n++) expect(pause(other, true)).toBe('done');
+  h.now = wakeAt(h.game)!;
+  expect(h.run({ type: 'wake' })).toBe('done');
+  expect(h.game).toMatchObject({ turn, paused: null, deadline: h.now + 5_000 });
+  expect(pause(other, true)).toBe('ignored');
+  expect(viewFor(h.game, other).pauses).toBe(0);
+});
+
+test('coming, going and leaving during a pause', () => {
+  const h = battle(), { current, turn } = h.game, pause = (on: boolean) => h.run({ type: 'action', player: current, action: { type: 'pause', on } });
+  pause(true);
+  h.run({ type: 'presence', player: current, present: false });
+  expect(h.game.deadline).toBeNull();
+  h.run({ type: 'presence', player: otherOf(current), present: false });
+  expect(wakeAt(h.game)).toBeNull();
+  h.now += 500_000;
+  h.run({ type: 'presence', player: otherOf(current), present: true });
+  expect(h.run({ type: 'wake' })).toBe('done');
+  expect(h.game).toMatchObject({ turn, paused: null, deadline: h.now + AWAY_SECONDS * 1000 });
+  h.run({ type: 'presence', player: current, present: true });
+  pause(true);
+  h.run({ type: 'leave', player: current });
+  expect(h.game).toMatchObject({ phase: 'finished', paused: null, winner: otherOf(current) });
+});
+
+test('a pause while placing: ships stay where they were put, and the battle waits', () => {
+  const h = new Host(), place = (player: Player) => h.run({ type: 'action', player, action: { type: 'place', fleet: ROWS, ready: true } });
+  place(0);
+  h.run({ type: 'action', player: 0, action: { type: 'pause', on: true } });
+  expect(place(1)).toBe('done');
+  expect(h.game).toMatchObject({ phase: 'place', sides: [{ ready: true }, { ready: false, fleet: ROWS }] });
+  h.run({ type: 'presence', player: 1, present: false });
+  expect(h.game.phase).toBe('place');
+  h.run({ type: 'action', player: 0, action: { type: 'pause', on: false } });
+  expect(h.game.phase).toBe('battle');
+});
+
+test('a match kept before there was a pause goes on', () => {
+  const { paused, pauses, ...old } = battle(SOLO_SETTINGS).game;
+  expect(restoreGame(old)).toEqual({ ...old, paused, pauses });
+});
+
 test('what comes from outside', () => {
   const place = { type: 'place', fleet: ROWS, ready: true };
   expect(readAction({ ...place, x: 1, fleet: ROWS.map((b) => ({ ...b, y: 2 })) })).toEqual(place);
   expect(readAction({ type: 'fire', turn: 3, cell: 99, x: 1 })).toEqual({ type: 'fire', turn: 3, cell: 99 });
   for (const bad of [null, 'fire', {}, { type: 'fire', turn: 1 }, { type: 'fire', turn: 1, cell: 100 }, { type: 'fire', turn: 1, cell: 1.5 }, { type: 'fire', turn: 1, cell: '1' },
-    { ...place, ready: 1 }, { ...place, fleet: [] }, { ...place, fleet: [...ROWS, ROWS[0]] }, { ...place, fleet: [null, ...ROWS.slice(1)] }, { type: 'win' }]) expect(readAction(bad)).toBeNull();
+    { ...place, ready: 1 }, { ...place, fleet: [] }, { ...place, fleet: [...ROWS, ROWS[0]] }, { ...place, fleet: [null, ...ROWS.slice(1)] }, { type: 'pause' }, { type: 'pause', on: 1 }, { type: 'win' }]) expect(readAction(bad)).toBeNull();
   expect(readSettings(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
   for (const bad of [null, SOLO_SETTINGS, { ...DEFAULT_SETTINGS, turn: 11 }, { ...DEFAULT_SETTINGS, again: 2 }, { turn: 30 }]) expect(readSettings(bad)).toBeNull();
 });

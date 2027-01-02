@@ -1,10 +1,12 @@
 import { CELLS, cellsOf, FLEET, isCell, isLegal, randomFleet, shipAt, type Fleet, type RandomInt } from './board.ts';
 import { countMiss, pick, playCard, spring, type Card, type Glimpse, type Offer, type Play, type StoredGlimpse, type Trap } from './cards.ts';
-import { AWAY_SECONDS, type Settings } from './settings.ts';
+import { AWAY_SECONDS, PAUSE_SECONDS, PAUSES, type Settings } from './settings.ts';
 
 const SECOND = 1000;
 /** Something sent just before the clock ends still counts when it lands this much later. */
 export const GRACE_MS = SECOND;
+/** The least time on the clock after a pause. */
+const BACK_MS = 5 * SECOND;
 const GAME_VERSION = 2;
 
 /**
@@ -69,6 +71,16 @@ export type Move =
   /** Out of the match for good. */
   | { type: 'left'; player: Player };
 
+/** The game stands still. */
+export interface Pause {
+  /** Only they can end it early. */
+  by: Player;
+  /** What was left on the clock, ms. null when none ran. */
+  left: number | null;
+  /** When it ends by itself, ms. null: it does not. */
+  until: number | null;
+}
+
 /** One match. Plain JSON, so a host can store it anywhere. Holds both fleets: never send it to anyone, send `viewFor`. */
 export interface Game {
   v: number;
@@ -84,6 +96,9 @@ export interface Game {
   extra: number;
   /** When this phase or turn ends by itself, ms. null when no clock runs. */
   deadline: number | null;
+  paused: Pause | null;
+  /** How many times each player has paused. */
+  pauses: [number, number];
   /** In `finished`. */
   winner: Player | null;
   /** The next step replaces them. */
@@ -97,7 +112,9 @@ export type Action =
   | { type: 'fire'; turn: number; cell: number }
   /** Takes one of the cards of this offer, or none. `drop`: gives up this one from the hand for it. */
   | { type: 'pick'; offer: number; card: Card | null; drop: Card | null }
-  | { type: 'card'; turn: number; play: Play };
+  | { type: 'card'; turn: number; play: Play }
+  /** Stops the game for both, or goes on. */
+  | { type: 'pause'; on: boolean };
 
 export type GameEvent =
   | { type: 'action'; player: Player; action: Action }
@@ -129,19 +146,22 @@ export function createGame(settings: Settings, { now, randomInt }: RulesEnv): Ga
   const side = (): Side => ({ fleet: randomFleet(randomInt), shots: [], present: true, ready: false, hand: [], offer: null, offers: 0, misses: 0, traps: [], seen: [], moved: 0, skip: false });
   return {
     v: GAME_VERSION, phase: 'place', settings: { ...settings }, sides: [side(), side()],
-    turn: 0, current: 0, mayPlay: false, extra: 0, deadline: settings.place ? now + settings.place * SECOND : null, winner: null, moves: [],
+    turn: 0, current: 0, mayPlay: false, extra: 0, deadline: settings.place ? now + settings.place * SECOND : null, paused: null, pauses: [0, 0], winner: null, moves: [],
   };
 }
 
 /** A stored game, or null when there is none or another version wrote it. */
 export function restoreGame(stored: unknown): Game | null {
   const g = stored as Game | null | undefined;
-  return g?.v === GAME_VERSION ? g : null;
+  // Matches kept before there was a pause lack its fields.
+  return g?.v === GAME_VERSION ? { ...g, paused: g.paused ?? null, pauses: g.pauses ?? [0, 0] } : null;
 }
 
 /** When to send the next `wake`. null: not until something else happens. With nobody there, the game stands still. */
 export function wakeAt(g: Game): number | null {
-  return g.deadline === null || !g.sides.some((s) => s.present) ? null : g.deadline + GRACE_MS;
+  if (!g.sides.some((s) => s.present)) return null;
+  if (g.paused) return g.paused.until;
+  return g.deadline === null ? null : g.deadline + GRACE_MS;
 }
 
 /** The only way a game changes. The one passed in is left as it was. */
@@ -167,16 +187,19 @@ type Outcome = 'done' | 'ignored' | GameRefusal;
 function act(g: Game, player: Player, a: Action, env: RulesEnv): Outcome {
   const me = g.sides[player];
   if (!me) return 'bad-move';
+  if (a.type === 'pause') return a.on ? pause(g, player, env) : g.paused?.by === player ? resume(g, env) : 'ignored';
   if (a.type === 'place') {
     if (g.phase !== 'place') return 'ignored';
     if (!isLegal(a.fleet)) return 'bad-fleet';
     me.fleet = a.fleet.map(({ cell, down }) => ({ cell, down }));
+    // Moved as the pause began: the ships stay there, but nobody gets ready.
+    if (g.paused) return 'done';
     if (a.ready && !me.ready) g.moves.push({ type: 'ready', player });
     me.ready = a.ready;
     beginIfReady(g, env);
     return 'done';
   }
-  if (g.phase !== 'battle') return 'ignored';
+  if (g.phase !== 'battle' || g.paused) return 'ignored';
   if (a.type === 'pick') return pick(g, player, a.offer, a.card, a.drop, env.randomInt);
   if (a.turn !== g.turn) return 'ignored';
   if (g.current !== player) return 'not-your-turn';
@@ -241,7 +264,30 @@ function startTurn(g: Game, player: Player, { now }: RulesEnv): void {
   g.deadline = clock ? now + clock * SECOND : null;
 }
 
-const finish = (g: Game, winner: Player): void => { Object.assign(g, { phase: 'finished', winner, deadline: null }); };
+const finish = (g: Game, winner: Player): void => { Object.assign(g, { phase: 'finished', winner, deadline: null, paused: null }); };
+
+// ---- Pausing
+
+export const pausesLeft = (g: Game, player: Player): number | null => (g.settings.turn ? PAUSES - g.pauses[player] : null);
+
+function pause(g: Game, player: Player, { now }: RulesEnv): Outcome {
+  if (g.phase === 'finished' || g.paused || pausesLeft(g, player) === 0) return 'ignored';
+  g.pauses[player]++;
+  g.paused = { by: player, left: g.deadline === null ? null : Math.max(0, g.deadline - now), until: g.settings.turn ? now + PAUSE_SECONDS * SECOND : null };
+  g.deadline = null;
+  return 'done';
+}
+
+/** The clock goes on from where it was, with a moment at least to find one's way back. */
+function resume(g: Game, env: RulesEnv): Outcome {
+  const { left } = g.paused!, away = g.phase === 'battle' && !g.sides[g.current].present;
+  g.paused = null;
+  const clock = away ? AWAY_SECONDS * SECOND : left === null ? null : Math.max(left, BACK_MS);
+  g.deadline = clock === null ? null : env.now + clock;
+  // Someone may have gone away meanwhile.
+  if (g.phase === 'place') beginIfReady(g, env);
+  return 'done';
+}
 
 // ---- Coming and going
 
@@ -250,6 +296,8 @@ function presence(g: Game, player: Player, present: boolean, env: RulesEnv): Out
   if (!them || them.present === present) return 'ignored';
   const wasEmpty = !g.sides.some((s) => s.present);
   them.present = present;
+  // `resume` sees to who is there.
+  if (g.paused) return 'done';
   if (g.phase === 'place') {
     // The game stood still, so the time to place starts afresh.
     if (wasEmpty && g.settings.place) g.deadline = env.now + g.settings.place * SECOND;
@@ -277,6 +325,7 @@ function leave(g: Game, player: Player): Outcome {
 function wake(g: Game, env: RulesEnv): Outcome {
   const at = wakeAt(g);
   if (at === null || env.now < at) return 'ignored';
+  if (g.paused) return resume(g, env);
   if (g.phase === 'place') begin(g, env);
   else {
     // Out of time: a shot at random, so that every match comes to an end.

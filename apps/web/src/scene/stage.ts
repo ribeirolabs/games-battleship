@@ -36,6 +36,8 @@ export class Stage {
   private shaking = 0;
   private dirty = true;
   private last = 0;
+  /** The animations stand still where they are. */
+  paused = false;
   private shown: GameView | null = null;
   private waiting: GameView[] = [];
   private playing = false;
@@ -249,10 +251,10 @@ export class Stage {
 
   private frame(now: number): void {
     requestAnimationFrame((next) => this.frame(next));
-    const dt = Math.min(0.05, (now - this.last) / 1000), swaying = this.shot === 'home' && !calm.matches;
+    const dt = this.paused ? 0 : Math.min(0.05, (now - this.last) / 1000), swaying = this.shot === 'home' && !calm.matches;
     this.last = now;
     // Nothing moves for most of a match: then nothing is drawn, and the battery lasts.
-    const moving = this.clock.busy || this.mine.busy || this.theirs.busy || this.shaking > 0.002 || this.dirty || swaying;
+    const moving = this.dirty || (!this.paused && (this.clock.busy || this.mine.busy || this.theirs.busy || this.shaking > 0.002 || swaying));
     if (!moving) return;
     this.dirty = false;
     const felt = this.clock.step(dt);
