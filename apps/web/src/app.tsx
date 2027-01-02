@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { SOLO_SETTINGS, type Level } from '@batalha-naval/rules';
 import { newRoom, savedName } from '@ribeirolabs/multiplayer/client';
+import { stayAwake } from './awake.ts';
 import { HowCards } from './cards.tsx';
 import { keepMatch, keepName, keptMatch, keptName } from './kept.ts';
 import { newMatch, playLocal, type LocalMatch, type Standing } from './local.ts';
@@ -32,6 +33,8 @@ export function App() {
     // A phone counts a touch only once the finger is up.
     for (const name of ['pointerdown', 'pointerup', 'keydown']) addEventListener(name, wakeSound);
   }, []);
+  const playing = screen.at === 'solo' || screen.at === 'room';
+  useEffect(() => (playing ? stayAwake() : undefined), [playing]);
   const home = () => go({ at: 'home' });
   const solo = (standing: Standing) => {
     const match = playLocal(standing);
