@@ -7,6 +7,12 @@ export const plastic = (color: string, roughness = 0.28) => new MeshStandardMate
 const flat = (geometry: CircleGeometry | ShapeGeometry | ExtrudeGeometry) => geometry.rotateX(-Math.PI / 2);
 
 export const COLORS = { table: '#2361c9', box: '#1547a6', well: '#0a2a6b', hole: '#071d52', hit: '#ee2218', miss: '#dde3ec', yellow: '#ffcb1f', orange: '#ff8a1f' };
+/** The colors of one sea, with the table under it, so that nobody takes one for the other. */
+export interface Skin { tile: string; box: string; well: string; table: string; sky: string; plate: string; ink: string }
+export const SKINS = {
+  mine: { tile: '#2f74e0', box: '#1547a6', well: '#0a2a6b', table: '#2361c9', sky: '#1d55b8', plate: '#ffffff', ink: '#0c3077' },
+  night: { tile: '#3b3f86', box: '#1c1d4d', well: '#0c0d2b', table: '#15163a', sky: '#121333', plate: '#ffcb1f', ink: '#3b2600' },
+} satisfies Record<string, Skin>;
 export const TILE = new RoundedBoxGeometry(0.95, 0.3, 0.95, 3, 0.09);
 export const HOLE = flat(new CircleGeometry(0.155, 20));
 export const CHIP = new RoundedBoxGeometry(1, 0.55, 0.7, 2, 0.12);
