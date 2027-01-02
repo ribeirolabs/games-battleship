@@ -56,13 +56,13 @@ export type Move =
   | { type: 'offered'; player: Player }
   /** `took: false`: they wanted neither. `card` is null for the other player. */
   | { type: 'picked'; player: Player; took: boolean; card: Card | null }
-  /** Played a card. `card` is null for the other player, who only learns whether something was hidden. */
+  /** Played a card. `card` is null for the other player when something was hidden: a mirror or mines, they don't learn which. */
   | { type: 'card'; player: Player; card: Card | null; hid: boolean }
   /** A ship of `player` left, mended. `cell`: where it was hit, now water. */
   | { type: 'moved'; player: Player; cell: number }
   /** The other one shot at a mirror or a mine of `player`. */
   | { type: 'mirror' | 'mine'; player: Player; cell: number }
-  /** `player` was shown these cells of the other's sea. The other one does not hear of a sonar. */
+  /** `player` was shown these cells of the other's sea. The other one does not hear where a sonar looked. */
   | { type: 'revealed'; player: Player; by: 'mirror' | 'sonar'; cells: Glimpse[] }
   /** Lost this turn to a mine. */
   | { type: 'skipped'; player: Player }

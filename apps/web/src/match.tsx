@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { canHide, FLEET, hitsOn, isLegal, manoeuvresFor, otherOf, randomFleet, SIZE, squareAt, type Action, type Berth, type Card, type Fleet, type GameView, type Play, type SeaView } from '@batalha-naval/rules';
-import { CARD_TEXT, CardArt, cardNews, Hand } from './cards.tsx';
+import { CARD_TEXT, CardArt, cardNews, Hand, Played, type CardNews } from './cards.tsx';
 import { Clock, Exit, FleetList, SmallSea, Sound } from './parts.tsx';
 import type { Impact } from './scene/board.ts';
 import { sounds } from './scene/sounds.ts';
@@ -53,7 +53,7 @@ export function Match(props: MatchProps) {
 }
 
 /** What a card just did. */
-interface News { id: number; title: string; text: string }
+interface News extends CardNews { id: number }
 
 interface Said { what: Impact; shot: Shot; mine: boolean }
 
@@ -292,7 +292,8 @@ function Battle({ view, shown, said, news, names, offset, act, problem, present,
       )}
     >
       <div className="touch" tabIndex={0} role="application" aria-label={`${atHome ? 'Seu mar' : `Mar ${of}`}. As setas miram${aimed === null ? '' : `, agora em ${nameOf(aimed)}`}, Enter ${placing ? 'joga a carta' : 'atira'}.`} onPointerDown={tap} onKeyDown={key} />
-      {news ? <p key={news.id} className="shout news" aria-hidden="true">{news.title}<small>{news.text}</small></p>
+      {news?.played ? <Played key={news.id} news={news} other={other} />
+        : news ? <p key={news.id} className="shout news" aria-hidden="true">{news.title}<small>{news.text}</small></p>
         : said?.what === 'sunk' && <p key={`${said.mine}-${said.shot.cell}`} className={said.mine ? 'shout lost' : 'shout'} aria-hidden="true">{said.mine ? 'Perdeu!' : 'Afundou!'}<small>{SHIPS[said.shot.sunk!]}</small></p>}
     </Frame>
   );

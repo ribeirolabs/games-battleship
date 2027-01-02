@@ -163,7 +163,7 @@ test('manoeuvre: a ship hit once goes elsewhere, mended, and the old hit becomes
   expect(m.game.current).toBe(1);
   const sea = m.view(1).seas[0];
   expect(sea).toMatchObject({ hits: [20, 21], misses: [0, 60], fleet: null });
-  expect(m.view(1).moves).toEqual([{ type: 'card', player: 0, card: null, hid: false }, { type: 'moved', player: 0, cell: 0 }]);
+  expect(m.view(1).moves).toEqual([{ type: 'card', player: 0, card: 'manoeuvre', hid: false }, { type: 'moved', player: 0, cell: 0 }]);
 });
 
 test('what was shown before a ship moved stays as it was, marked old', () => {
@@ -184,7 +184,7 @@ test('sonar: shows a 2 by 2 in place of the shot, and the other one never learns
   expect(m.play(0, { card: 'sonar', cell: 41 })).toBe('done');
   expect(m.view(0).seas[1].seen).toEqual([41, 42, 51, 52].map((cell) => ({ cell, ship: cell === 41, old: false })));
   expect(m.view(0).seas[1]).toMatchObject({ hits: [], misses: [] });
-  expect(m.view(1).moves).toEqual([{ type: 'card', player: 0, card: null, hid: false }]);
+  expect(m.view(1).moves).toEqual([{ type: 'card', player: 0, card: 'sonar', hid: false }]);
   expect(m.view(1).seas[1].seen).toEqual([]);
   expect(m.game.current).toBe(1);
 });
@@ -223,7 +223,7 @@ test('whole matches by the computer: always legal, always end, and no secret eve
         them.misses = 3;
         them.traps = them.traps.filter((t) => them.shots.includes(t.cell));
         twin.sides[you].seen = twin.sides[you].seen.filter((s) => s.open);
-        for (const move of twin.moves) if (move.player !== you && (move.type === 'card' || move.type === 'picked')) move.card = 'mines';
+        for (const move of twin.moves) if (move.player !== you && ((move.type === 'card' && move.hid) || move.type === 'picked')) move.card = 'mines';
         expect(viewFor(twin, you)).toEqual(viewFor(game, you));
       }
       for (const side of game.sides) {
