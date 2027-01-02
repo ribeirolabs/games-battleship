@@ -82,6 +82,6 @@ Modo opcional: `settings.cards: 1`. As regras de cada uma estão em [`cards.ts`]
 - Um ausente atira sozinho, assim, após 5 s (a sala espera 60 s sem sinal antes de contar alguém como ausente). Com os dois ausentes, a partida para.
 - Quem é tirado da sala durante a partida perde. Ninguém assiste: a sala tem dois lugares.
 - No fim, as duas frotas aparecem.
-- Cartas: o adversário só sabe que você jogou uma e se algo foi escondido, não qual nem onde. Na Manobra, ele sabe também qual acerto virou água.
+- Cartas: o adversário vê quando você joga Manobra, Sonar ou Salva. Do Sonar, não sabe para onde você olhou; da Manobra, sabe qual acerto virou água. De Espelho e Minas, só sabe que algo foi escondido, não o quê nem onde.
 - Duas minas na mesma vez custam uma vez só. Quem acerta uma mina no primeiro tiro da Salva ainda dá o segundo.
 - Cartas não aumentam o tempo da vez. O segundo tiro da Salva tem um relógio novo.

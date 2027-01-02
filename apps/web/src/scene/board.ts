@@ -1,12 +1,12 @@
 import {
-  CanvasTexture, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, BoxGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Object3D,
+  CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, BoxGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Object3D,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CELLS, FLEET, SIZE, type Berth, type SeaView } from '@batalha-naval/rules';
 import { cellsOfShip, type Shot } from '../sea.ts';
 import { between, Bits } from './bits.ts';
 import { fall, smooth, spring, type Clock } from './clock.ts';
-import { aimFrame, CHIP, COLORS, DROP, HOLE, paintShip, peg, plastic, type Skin, seenMark, shipModel, trapModel, STAR, TILE, type Paint } from './models.ts';
+import { aimFrame, BEAM, CHIP, COLORS, DROP, HOLE, paintShip, peg, plastic, type Skin, seenMark, shipModel, trapModel, STAR, TILE, type Paint } from './models.ts';
 import { sounds } from './sounds.ts';
 
 /** The height of a peg's foot in an empty cell, and of a ship lying in the board. */
@@ -270,6 +270,70 @@ export class Board {
   }
   stirs(sea: SeaView): boolean { return Object.values(this.news(sea)).some((list) => list.length > 0); }
 
+  /** The other one hid something here: the whole sea moves, so that nothing tells where. */
+  async stir(): Promise<void> {
+    sounds.splash();
+    this.jolt.shake(0.12);
+    for (let column = 0; column < SIZE; column++) {
+      for (let row = column % 2; row < SIZE; row += 2) { this.waves.push({ cell: row * SIZE + column, t: 0, force: 0.3 }); this.spray(middle(row * SIZE + column), 2); }
+      await this.clock.wait(0.07);
+    }
+    await this.clock.wait(0.35);
+  }
+
+  /** A sonar goes over the whole sea, once and a half. Its owner never learns where it looked. */
+  async sweep(good: boolean): Promise<void> {
+    const color = good ? COLORS.yellow : '#ff5a4c', center = new Vector3(0, 0.34, 0), length = 1.7, turns = Math.PI * 3;
+    const beam = new Mesh(BEAM, new MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthTest: false, side: DoubleSide }));
+    beam.position.copy(center);
+    let next = 0;
+    this.briefly(beam, length, (k) => {
+      beam.scale.setScalar(4.9 * Math.min(1, k * 6));
+      beam.rotation.y = -k * turns;
+      beam.material.opacity = 0.85 * Math.min(1, (1 - k) * 5);
+      // The sea rises under its front.
+      if (k < next) return;
+      next += 0.035;
+      const angle = -k * turns;
+      for (const r of [1.6, 3.8]) this.waves.push({ cell: Math.floor(5 - Math.sin(angle) * r) * SIZE + Math.floor(5 + Math.cos(angle) * r), t: 0, force: 0.2 });
+    });
+    for (let i = 0; i < 3; i++) { sounds.ping(); this.ring(center, color, 4.4, 0.9); await this.clock.wait(length / 3); }
+  }
+
+  /** Two shots are made ready over this sea. */
+  async load(): Promise<void> {
+    const { clock } = this, pegs = [-1.5, 1.5].map((x) => { const mesh = peg(true); mesh.position.set(x, 1.6, 0); mesh.scale.setScalar(0.01); return mesh; });
+    for (const mesh of pegs) {
+      this.group.add(mesh);
+      this.brief.add(mesh);
+      sounds.load();
+      this.jolt.shake(0.1);
+      this.ring(mesh.position, COLORS.yellow, 2, 0.5);
+      this.star(mesh.position, 1.7);
+      this.waves.push({ cell: mesh.position.x < 0 ? 43 : 46, t: 0, force: 0.5 });
+      void clock.run(0.5, (k) => { mesh.scale.setScalar(Math.max(0.01, 3.4 * k)); mesh.rotation.y = k * 3; }, spring);
+      await clock.wait(0.3);
+    }
+    await clock.wait(0.45);
+    sounds.launch();
+    // Off to the hand that will shoot them.
+    await clock.run(0.35, (k) => pegs.forEach((mesh) => { mesh.position.y = 1.6 + Math.sin(k * Math.PI) * 1.5; mesh.position.z = k * 11; mesh.rotation.x = k * 7; mesh.scale.setScalar(3.4 - 2.2 * k); }), fall);
+    for (const mesh of pegs) { this.group.remove(mesh); this.brief.delete(mesh); }
+  }
+
+  /** The peg of an old hit flies out: its ship is whole again. */
+  private async mend(cell: number): Promise<void> {
+    const { mesh } = this.pegs.get(cell)!, spot = middle(cell), from = mesh.position.y;
+    sounds.mend();
+    for (let i = 0; i < 3; i++) await this.clock.run(0.09, (k) => { mesh.rotation.y = (i + k) * 1.2; mesh.position.y = from + (i + k) * 0.08; });
+    this.glow(spot, 40);
+    this.star(spot, 1.5);
+    this.ring(spot, COLORS.yellow, 2.2, 0.6);
+    this.scatter(spot, 30, [COLORS.yellow, '#ffffff', '#a9b2bf'], 0.8);
+    await this.clock.run(0.5, (k) => { mesh.position.y = from + 0.24 + k * 6; mesh.rotation.set(k * 9, k * 5, 0); mesh.scale.setScalar(Math.max(0.01, 1 + k * 0.8 - Math.max(0, k - 0.7) * 6)); });
+    this.group.remove(mesh);
+  }
+
   /** Plays what the cards changed. Shots come first, with `shoot`. */
   async follow(sea: SeaView): Promise<void> {
     const { clock, jolt } = this, { mended, wounded, hidden, sprung, shown, moved } = this.news(sea);
@@ -293,9 +357,17 @@ export class Board {
       }
       await clock.wait(0.7);
     }
+    for (const cell of mended) await this.mend(cell);
     for (const { ship, berth } of moved) {
       const old = this.ships[ship]!.berth;
-      if (old.cell !== berth.cell || old.down !== berth.down) { sounds.lift(); this.move(ship, berth, true); await clock.wait(0.4); }
+      if (old.cell !== berth.cell || old.down !== berth.down) {
+        sounds.lift();
+        this.paint(ship, 'held');
+        this.move(ship, this.ships[ship]!.berth, true);
+        await clock.wait(0.25);
+        this.move(ship, berth, true, 0.6);
+        await clock.wait(0.7);
+      }
       this.move(ship, berth, false);
       this.paint(ship, sea.sunk[ship] ? 'sunk' : 'plain');
       await clock.wait(0.2);
@@ -319,10 +391,16 @@ export class Board {
       await clock.wait(0.7);
     }
     for (const { cell, kind } of hidden) {
-      this.pop(this.lay(this.traps, cell, kind, trapModel(kind)));
+      const piece = this.lay(this.traps, cell, kind, trapModel(kind)), { model } = piece;
+      await clock.run(0.42, (k) => { model.position.y = PEG_Y + 5 * (1 - k); model.rotation.set((1 - k) * 5, (1 - k) * 4, 0); model.scale.setScalar(2.2 - 1.2 * k); }, fall);
       sounds.drop();
-      this.waves.push({ cell, t: 0, force: 0.3 });
-      await clock.wait(0.3);
+      sounds.splash();
+      jolt.shake(0.1);
+      this.pop(piece);
+      this.ring(middle(cell), kind === 'mirror' ? '#c9f2ff' : '#ffffff', 1.7, 0.6);
+      this.spray(middle(cell), 26);
+      this.waves.push({ cell, t: 0, force: 0.5 });
+      await clock.wait(0.45);
     }
   }
   private spray(spot: Vector3, count: number): void {
@@ -342,12 +420,12 @@ export class Board {
   }
 
   /** Slides a ship to another berth. While `held`, it floats over the board. */
-  move(ship: number, berth: Berth, held: boolean): void {
+  move(ship: number, berth: Berth, held: boolean, length = held ? 0.09 : 0.2): void {
     const one = this.ships[ship];
     if (!one || (one.held === held && one.berth.cell === berth.cell && one.berth.down === berth.down)) return;
     Object.assign(one, { berth, held });
     const from = one.model.position.clone(), to = berthAt(ship, berth, held ? 0.75 : SHIP_Y), turned = one.model.rotation.y, turn = berth.down ? -Math.PI / 2 : 0;
-    void this.clock.run(held ? 0.09 : 0.2, (k) => {
+    void this.clock.run(length, (k) => {
       if (one.berth !== berth || one.held !== held) return;
       one.model.position.lerpVectors(from, to, k);
       if (turned !== turn) one.model.position.y += Math.sin(k * Math.PI) * 0.7;
@@ -459,7 +537,7 @@ export class Board {
   private briefly(mesh: Mesh<any, MeshBasicMaterial>, length: number, draw: (k: number) => void): void {
     this.group.add(mesh);
     this.brief.add(mesh);
-    void this.clock.run(length, draw).then(() => { this.group.remove(mesh); this.brief.delete(mesh); mesh.material.dispose(); if (mesh.geometry !== STAR) mesh.geometry.dispose(); });
+    void this.clock.run(length, draw).then(() => { this.group.remove(mesh); this.brief.delete(mesh); mesh.material.dispose(); if (mesh.geometry !== STAR && mesh.geometry !== BEAM) mesh.geometry.dispose(); });
   }
   private scatter(spot: Vector3, count: number, colors: string[], force: number): void {
     for (let i = 0; i < count; i++) this.chips.throw({ ...burst(spot, 0.8 * force, 4.2 * force, 4 * force, 9 * force), life: between(0.9, 1.7), size: between(0.2, 0.44), color: colors[i % colors.length]!, floor: 0.16, spin: between(2, 8) });

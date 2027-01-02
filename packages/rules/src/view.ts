@@ -83,7 +83,7 @@ export function viewFor(g: Game, you: Player): GameView {
   };
 }
 
-/** The last time each cell was shown. The owner of the sea must not notice a sonar, not even by a newer look at the same cell. */
+/** The last time each cell was shown. The owner of the sea must not notice where a sonar looked, not even by a newer look at the same cell. */
 function glimpses({ seen, shots, moved }: Side, own: boolean): SeaView['seen'] {
   const last = new Map(seen.filter((s) => (!own || s.open) && !shots.includes(s.cell)).map((s) => [s.cell, s]));
   return [...last.values()].map(({ cell, ship, moved: then }) => ({ cell, ship, old: then < moved }));
@@ -92,6 +92,8 @@ function glimpses({ seen, shots, moved }: Side, own: boolean): SeaView['seen'] {
 /** A move as `you` may hear of it: whole, without its secret, or not at all. */
 function tellable(move: Move, you: Player): Move[] {
   if (move.player === you) return [move];
-  if (move.type === 'card' || move.type === 'picked') return [{ ...move, card: null }];
+  if (move.type === 'picked') return [{ ...move, card: null }];
+  // What they do next gives away the others anyway: only what was hidden stays a secret.
+  if (move.type === 'card') return [{ ...move, card: move.hid ? null : move.card }];
   return move.type === 'revealed' && move.by === 'sonar' ? [] : [move];
 }

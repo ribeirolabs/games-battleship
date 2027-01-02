@@ -68,6 +68,11 @@ export const sounds = {
   splash: () => { tone('sine', 260, 70, 0.16, 0.5); hiss('bandpass', 500, 2400, 0.5, 0.6, 0.02, 0.05); hiss('highpass', 2500, 5000, 0.7, 0.13, 0.25, 0.1); },
   boom: (volume: number) => { hiss('lowpass', 2600, 70, 0.9, volume); tone('sine', 130, 30, 0.6, volume * 0.9); hiss('highpass', 3000, 900, 0.12, volume * 0.5); },
   card: () => { hiss('highpass', 3000, 6000, 0.09, 0.25); tone('triangle', 520, 780, 0.1, 0.3, 0.05); },
+  /** A card comes down on the table. The other's is a warning. */
+  play: (own: boolean) => { hiss('bandpass', 700, 3200, 0.28, 0.5, 0, 0.12); (own ? [392, 587] : [330, 247, 330]).forEach((f, i) => tone('square', f, f, 0.16, 0.07, 0.25 + i * 0.13)); tone('triangle', 200, 70, 0.16, 0.6, 0.25); },
+  /** A spanner, and then all is well. */
+  mend: () => { [0, 0.09, 0.18].forEach((at) => { hiss('bandpass', 3200, 1600, 0.04, 0.7, at); tone('square', 900, 700, 0.03, 0.08, at); }); [523, 784].forEach((f, i) => tone('triangle', f, f, 0.22, 0.25, 0.3 + i * 0.1)); },
+  load: () => { hiss('bandpass', 1500, 500, 0.07, 0.8); tone('square', 150, 90, 0.1, 0.18); tone('triangle', 420, 640, 0.14, 0.35, 0.05); },
   ping: () => { tone('sine', 1180, 1150, 1.1, 0.35); tone('sine', 1180, 1150, 0.9, 0.12, 0.35); },
   glass: () => { hiss('highpass', 4500, 7500, 0.35, 0.45); [2100, 2900, 3700, 2500].forEach((f, i) => tone('sine', f, f * 0.96, 0.25, 0.14, i * 0.05)); },
   /** A fanfare, or its sad sister. */

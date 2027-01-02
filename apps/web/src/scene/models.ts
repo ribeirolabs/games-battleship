@@ -1,5 +1,5 @@
 // The plastic pieces. Every shape and material is made once and shared by both boards.
-import { CircleGeometry, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry, SphereGeometry, SplineCurve, Vector2 } from 'three';
+import { BufferGeometry, CircleGeometry, CylinderGeometry, ExtrudeGeometry, Float32BufferAttribute, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path, Shape, ShapeGeometry, SphereGeometry, SplineCurve, Vector2 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { FLEET } from '@batalha-naval/rules';
 
@@ -63,6 +63,19 @@ export function trapModel(kind: 'mirror' | 'mine'): Group {
   }
   return group;
 }
+
+/** The beam of a sonar, a third of a turn that fades towards its tail, and turns clockwise. Of radius 1. */
+export const BEAM = (() => {
+  const parts = 32, at: number[] = [], colors: number[] = [], geometry = new BufferGeometry();
+  for (let i = 0; i < parts; i++) for (const [n, r] of [[i, 0], [i, 1], [i + 1, 1]] as const) {
+    const angle = (n / parts) * 2.1;
+    at.push(Math.cos(angle) * r, 0, -Math.sin(angle) * r);
+    colors.push(1, 1, 1, (1 - n / parts) ** 2);
+  }
+  geometry.setAttribute('position', new Float32BufferAttribute(at, 3));
+  geometry.setAttribute('color', new Float32BufferAttribute(colors, 4));
+  return geometry;
+})();
 
 /** The flat star of a comic book's bang. */
 export const STAR = (() => {
