@@ -114,8 +114,7 @@ button:disabled { cursor: default; opacity: .55; }
 .playing .about p { font-size: 15px; line-height: 1.25; }
 .chip { display: grid; place-items: center; padding: 0; background: #e9edf5; color: #0c2554; --edge: #8b95a5; }
 .chip .art { width: 40px; height: 40px; }
-.chip.new { --edge: #b87f00; background: #ffcb1f; color: #3b2600; font: 400 30px/1 var(--title); animation: nudge 1.6s infinite; }
-@keyframes nudge { 0%, 70%, 100% { rotate: 0deg; scale: 1; } 78% { rotate: -2.5deg; scale: 1.05; } 88% { rotate: 2.5deg; scale: 1.05; } }
+.chip.fresh { animation: plug .4s both; }
 .next { display: grid; place-content: center; border-radius: 14px; background: #0a2a63; }
 .next i { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: 40px; }
 .next b { width: 10px; height: 10px; border-radius: 50%; background: #1d4a9c; }
@@ -151,6 +150,30 @@ button:disabled { cursor: default; opacity: .55; }
 .back { background: repeating-linear-gradient(45deg, #1547a6 0 12px, #0f3c8a 12px 24px); }
 .back b { font: 400 min(20vw, 11vh, 92px)/1 var(--title); color: #ffcb1f; text-shadow: 0 5px 0 #0b2b6b; }
 .theirs:not(.secret) .front, .mine .back { transform: rotateY(180deg); }
+/* A card comes in: shuffled until 36%, turned over by 54%, and off to the hand from 88%. The sounds follow it. */
+.dealt { z-index: 1; }
+.played .dim { grid-column: auto; position: absolute; inset: 0; background: #06183bb8; animation: dim var(--shows) both; }
+.dealt .rays { animation-name: raysLate; }
+.dealt .flies { position: relative; animation: draw var(--shows) both; }
+.dealt .turns { animation: turnLate var(--shows) both; }
+.dealt .spare { animation: shuffle var(--shows) both; }
+.dealt .front { transform: rotateY(180deg); }
+.dealt .what { animation-name: partLate; }
+.dealt.full .flies { animation-name: drawStay; }
+@keyframes dim { 0% { opacity: 0; } 8%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes raysLate { 0%, 44% { opacity: 0; rotate: 0deg; } 54%, 84% { opacity: .8; } 94%, 100% { opacity: 0; rotate: 40deg; } }
+@keyframes partLate { 0%, 50% { opacity: 0; scale: .5; } 57% { opacity: 1; scale: 1.08; } 61%, 86% { opacity: 1; scale: 1; } 93%, 100% { opacity: 0; scale: .9; } }
+@keyframes shuffle {
+  0%, 7% { translate: 0; rotate: 0deg; }
+  13% { translate: calc(var(--i) * 36%) calc(var(--i) * var(--i) * 3%); rotate: calc(var(--i) * 9deg); }
+  20% { translate: calc(var(--i) * -36%) calc(var(--i) * var(--i) * 3%); rotate: calc(var(--i) * -9deg); }
+  27% { translate: calc(var(--i) * 36%) calc(var(--i) * var(--i) * 3%); rotate: calc(var(--i) * 9deg); }
+  34%, 37% { translate: 0; rotate: 0deg; opacity: 1; }
+  47%, 100% { translate: calc(var(--i) * 130%) 90%; rotate: calc(var(--i) * 40deg); opacity: 0; }
+}
+@keyframes draw { 0% { opacity: 0; translate: 0 60vh; scale: .5; } 7% { opacity: 1; translate: 0 -10px; scale: .86; } 10%, 36% { translate: 0; scale: .82; } 48% { translate: 0 -14px; scale: 1.16; } 56%, 87% { translate: 0; scale: 1; rotate: 0deg; opacity: 1; } 99% { opacity: 1; } 100% { opacity: 0; translate: var(--x, 0) var(--y, 45vh); scale: .25; rotate: -12deg; } }
+@keyframes drawStay { 0% { opacity: 0; translate: 0 60vh; scale: .5; } 7% { opacity: 1; translate: 0 -10px; scale: .86; } 10%, 36% { translate: 0; scale: .82; } 48% { translate: 0 -14px; scale: 1.16; } 56%, 92% { translate: 0; scale: 1; opacity: 1; } 100% { opacity: 0; scale: .7; } }
+@keyframes turnLate { 0%, 40% { transform: none; } 47% { transform: rotateY(90deg) scale(1.1); } 54%, 100% { transform: rotateY(180deg); } }
 @keyframes part { 0%, 8% { opacity: 0; scale: .5; } 20% { opacity: 1; scale: 1.08; } 26%, 84% { opacity: 1; scale: 1; } 94%, 100% { opacity: 0; scale: .9; } }
 @keyframes rays { 0% { opacity: 0; rotate: 0deg; } 18%, 80% { opacity: .8; } 100% { opacity: 0; rotate: 50deg; } }
 @keyframes fromHand { 0% { opacity: 0; translate: 0 60vh; scale: .4; rotate: 14deg; } 24% { opacity: 1; translate: 0 -12px; scale: 1.1; rotate: -4deg; } 34%, 78% { opacity: 1; translate: 0; scale: 1; rotate: -2deg; } 97% { opacity: 1; } 100% { opacity: 0; translate: 0 6vh; scale: .1; rotate: 20deg; } }
@@ -163,6 +186,8 @@ dialog { max-height: calc(100% - 24px); overflow: auto; width: min(360px, calc(1
 dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: #06183bb0; }
 dialog h2 { font: 400 22px/1.15 var(--title); }
+.swap:focus { outline: none; }
+.swap .clock { margin-left: auto; }
 .pause { text-align: center; }
 .pause[open] { padding: 24px 20px 26px; }
 /* A pause is no time to study the board when someone is waiting. */
@@ -226,5 +251,5 @@ body:has(.pause) :is(.fleet *, .shout, .played, .played *) { animation-play-stat
   .title { font-size: 26px; }
   .played { padding-bottom: 0; gap: 8px; }
 }
-@media (prefers-reduced-motion: reduce) { .chip.new, .shout, .fleet, .fleet * { animation: none !important; } .played > *, .played.theirs .flies { animation-name: appear; } .played .rays, .played .turns { animation: none !important; } .played .rays { display: none; } .theirs:not(.secret) .turns { transform: rotateY(180deg); } .switch input::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .chip.fresh, .shout, .fleet, .fleet * { animation: none !important; } .played > *, .played.theirs .flies, .dealt .flies, .played .dim { animation-name: appear; } .played .rays, .played .turns { animation: none !important; } .played .rays { display: none; } :is(.theirs:not(.secret), .dealt) .turns { transform: rotateY(180deg); } .dealt .spare { display: none; } .switch input::before { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .ending, .ending * { animation: none !important; } .told .result { opacity: 1; } .sweep { display: none; } }

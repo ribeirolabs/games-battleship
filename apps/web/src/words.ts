@@ -5,7 +5,6 @@ const WHY: Record<string, string> = {
   'already-fired': 'Você já atirou nessa casa.',
   'no-card': 'Você não tem essa carta.',
   'card-used': 'Você já jogou uma carta nesta vez.',
-  'hand-full': 'Sua mão está cheia: troque uma das cartas.',
   'bad-target': 'Essa carta não pode ir aí.',
   started: 'A partida dessa sala já começou.',
   'name-taken': 'Já tem alguém com esse nome na sala. Use outro.',

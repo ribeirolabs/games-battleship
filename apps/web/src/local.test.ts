@@ -38,17 +38,18 @@ test('a whole match against the computer, kept and taken up again half way', () 
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test('with the cards, the computer picks and plays them one step at a time', () => {
+test('with the cards, the computer swaps and plays them one step at a time', () => {
   const match = playLocal(newMatch({ ...SOLO_SETTINGS, cards: 1 }, 'hard')), heard = new Set<string>();
   match.subscribe(() => match.view().moves.forEach((m) => { if (m.player === 1) heard.add(m.type); }));
   match.act({ type: 'place', fleet: match.view().seas[0].fleet!, ready: true });
   for (let cell = 0; match.view().phase === 'battle';) {
-    const { turn } = match.view();
-    if (turn?.player !== 0) { vi.advanceTimersByTime(100); continue; }
+    const { turn, choosing, cards } = match.view();
+    if (choosing === 0) { match.act({ type: 'swap', offer: cards!.offer!.id, drop: null }); continue; }
+    if (choosing === 1 || turn?.player !== 0) { vi.advanceTimersByTime(100); continue; }
     match.act({ type: 'fire', turn: turn.id, cell: cell++ });
     expect(match.problem()).toBeNull();
   }
-  for (const type of ['offered', 'picked', 'card', 'fired']) expect(heard).toContain(type);
+  for (const type of ['dealt', 'card', 'fired']) expect(heard).toContain(type);
 });
 
 test('with a clock, the match goes on by itself', () => {

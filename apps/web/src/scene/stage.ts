@@ -2,7 +2,7 @@
 import { Color, DirectionalLight, Mesh, MathUtils, PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SIZE, type Fleet, type GameView, type SeaView } from '@batalha-naval/rules';
-import { CARD_SHOWS, newShots, type Shot } from '../sea.ts';
+import { CARD_SHOWS, DEAL_SHOWS, newShots, type Shot } from '../sea.ts';
 import { Board, type Impact, type Jolt } from './board.ts';
 import { Clock, smooth } from './clock.ts';
 import { Finale } from './finale.ts';
@@ -60,6 +60,8 @@ export class Stage {
   onShown: (view: GameView) => void = () => {};
   /** What the cards did in this view is about to be played. */
   onCards: (view: GameView) => void = () => {};
+  /** You get a card, which is about to be shown over everything. */
+  onDealt: (view: GameView) => void = () => {};
   /** A shot landed, or its ship went down. `mine`: on your board. */
   onImpact: (what: Impact, shot: Shot, mine: boolean) => void = () => {};
   onFlash: (force: number) => void = () => {};
@@ -180,6 +182,13 @@ export class Stage {
         if (gone()) return;
       }
     }
+    const dealt = before?.phase === 'battle' && view.moves.some((move) => move.type === 'dealt' && move.player === you);
+    if (dealt) {
+      this.onDealt(view);
+      sounds.shuffle();
+      await this.clock.wait(DEAL_SHOWS);
+      if (gone()) return;
+    }
     if (view.phase === 'finished' && before && before.phase !== 'finished') {
       await this.look('theirs', true);
       await this.theirs.reveal(view.seas[other].fleet!);
@@ -189,8 +198,9 @@ export class Stage {
     }
     const next = view.turn && (view.turn.player === you ? 'theirs' : 'mine');
     // Nobody can follow a board that leaves as soon as the shot lands.
-    if (next && before?.phase === 'battle' && this.shot !== next) {
-      await this.clock.wait(LINGER);
+    // With a card to swap, that comes first.
+    if (next && before?.phase === 'battle' && this.shot !== next && !view.cards?.offer) {
+      if (!dealt) await this.clock.wait(LINGER);
       if (gone()) return;
       await this.look(next, true);
       if (gone()) return;
