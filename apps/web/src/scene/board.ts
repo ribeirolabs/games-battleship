@@ -1,16 +1,22 @@
 import {
-  CanvasTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, BoxGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Object3D,
+  CanvasTexture, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, PointLight, BoxGeometry, SRGBColorSpace, TorusGeometry, Vector3, type Object3D,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CELLS, FLEET, SIZE, type Berth, type SeaView } from '@batalha-naval/rules';
 import { cellsOfShip, type Shot } from '../sea.ts';
 import { between, Bits } from './bits.ts';
 import { fall, smooth, spring, type Clock } from './clock.ts';
-import { aimFrame, CHIP, COLORS, DROP, HOLE, paintShip, peg, plastic, seenMark, shipModel, trapModel, STAR, TILE, type Paint } from './models.ts';
+import { aimFrame, CHIP, COLORS, DROP, HOLE, paintShip, peg, plastic, type Skin, seenMark, shipModel, trapModel, STAR, TILE, type Paint } from './models.ts';
 import { sounds } from './sounds.ts';
 
 /** The height of a peg's foot in an empty cell, and of a ship lying in the board. */
 const PEG_Y = 0.1, SHIP_Y = -0.04, LOW = 0.5;
+/** Deep enough to hide a ship with its pegs. */
+const DEPTH = 1.3;
+/** How much later the last cell goes than the first, seconds. */
+const SPREAD = 0.32;
+/** The plate leans towards the camera. */
+const PLATE_TILT = 0.42;
 const columnOf = (cell: number) => cell % SIZE, rowOf = (cell: number) => Math.floor(cell / SIZE);
 const middle = (cell: number, y = 0) => new Vector3(columnOf(cell) - 4.5, y, rowOf(cell) - 4.5);
 function berthAt(ship: number, { cell, down }: Berth, y = SHIP_Y): Vector3 {
@@ -26,12 +32,12 @@ export type Impact = 'miss' | 'hit' | 'sunk';
 interface Peg { mesh: Mesh; cell: number; hit: boolean; loose: boolean }
 /** Something lying on a cell: a mark or a trap. */
 interface Piece { model: Object3D; kind: string }
-interface Ship { model: Group; berth: Berth; /** From 0, under the board, to 1, in place. */ up: number; held: boolean }
+interface Ship { model: Group; berth: Berth; /** From 0, under the board, to 1, in place. */ up: number; held: boolean; /** How far it is under the floor, while the boards change. */ dip: number }
 
 /** One half of the case: a sea of a hundred tiles, its ships and its pegs. */
 export class Board {
   readonly group = new Group();
-  private tiles = new InstancedMesh(TILE, plastic('#2f74e0'), CELLS);
+  private tiles = new InstancedMesh(TILE, plastic('#ffffff'), CELLS);
   private holes = new InstancedMesh(HOLE, new MeshBasicMaterial({ color: COLORS.hole }), CELLS);
   private light = new PointLight(COLORS.orange, 0, 9, 1.4);
   private frames = [aimFrame(), aimFrame(), aimFrame(), aimFrame()];
@@ -46,9 +52,24 @@ export class Board {
   private seen = new Map<number, Piece>();
   private brief = new Set<Object3D>();
   private stale = true;
+  /** How far under the board each cell went, and whether what it held is out of sight. */
+  private sunken = new Float32Array(CELLS);
+  private gone = new Uint8Array(CELLS);
 
-  constructor(private clock: Clock, private jolt: Jolt) {
-    const box = new Mesh(new RoundedBoxGeometry(11.9, 1.1, 11.9, 5, 0.42), plastic(COLORS.box)), well = new Mesh(new BoxGeometry(10.1, 0.05, 10.1), plastic(COLORS.well, 0.6));
+  private boxPaint = plastic(COLORS.box);
+  private wellPaint = plastic(COLORS.well, 0.6);
+  /** The name of this sea, on the edge nearest to whoever plays. */
+  private plate = new Group();
+  private look: Skin | null = null;
+  private named: string | null = null;
+  /** Goes up when a change of boards is cut short, so that what is left of it does nothing. */
+  private change = 0;
+
+  constructor(private clock: Clock, private jolt: Jolt, skin: Skin, name: string | null) {
+    const box = new Mesh(new RoundedBoxGeometry(11.9, 1.1, 11.9, 5, 0.42), this.boxPaint), well = new Mesh(new BoxGeometry(10.1, 0.05, 10.1), this.wellPaint);
+    this.plate.position.set(0, -0.02, 5.82);
+    this.group.add(this.plate);
+    this.dress(skin, name);
     box.position.set(-0.28, -0.72, -0.28);
     well.position.y = -0.18;
     for (const mesh of [box, well, this.tiles]) mesh.receiveShadow = true;
@@ -61,25 +82,44 @@ export class Board {
     for (let i = 0; i < SIZE; i++) { this.letter('ABCDEFGHIJ'[i]!, i - 4.5, -5.42); this.letter(String(i + 1), -5.42, i - 4.5); }
   }
 
+  get skin(): Skin { return this.look!; }
+  /** Puts on its colors, with the name on the plate or with no plate at all. */
+  dress(skin: Skin, name: string | null): void {
+    if (this.look === skin && this.named === name) return;
+    Object.assign(this, { look: skin, named: name });
+    this.blend(skin, 1);
+    for (const mesh of this.plate.children as Mesh<PlaneGeometry, MeshBasicMaterial>[]) { mesh.geometry.dispose(); mesh.material.map?.dispose(); mesh.material.dispose(); }
+    this.plate.clear();
+    if (name) {
+      const body = new Mesh(new RoundedBoxGeometry(5.9, 0.16, 1.02, 3, 0.07), plastic(skin.plate)), text = written(name, 640, 112, 70, skin.ink, 5.6);
+      body.castShadow = true;
+      text.position.y = 0.085;
+      this.plate.add(body, text);
+    }
+    this.tilt(0);
+  }
+  /** 0: the name shows. 1: it is edge-on, out of sight. */
+  private tilt(k: number): void { this.plate.rotation.x = PLATE_TILT - k * (Math.PI / 2); this.plate.visible = k < 1; }
+  /** `k` of the way from another skin to its own, as a wave from the first cell to the last. */
+  private blend(from: Skin, k: number): void {
+    const look = this.skin, a = new Color(from.tile), b = new Color(look.tile), color = new Color();
+    for (let cell = 0; cell < CELLS; cell++) this.tiles.setColorAt(cell, color.lerpColors(a, b, smooth(Math.min(1, Math.max(0, k * 1.9 - ((columnOf(cell) + rowOf(cell)) / 18) * 0.9)))));
+    this.tiles.instanceColor!.needsUpdate = true;
+    this.boxPaint.color.set(from.box).lerp(color.set(look.box), smooth(k));
+    this.wellPaint.color.set(from.well).lerp(color.set(look.well), smooth(k));
+    this.stale = true;
+  }
+
   get busy(): boolean { return this.stale || this.waves.length > 0 || this.chips.busy || this.drops.busy; }
 
   private letter(text: string, x: number, z: number): void {
-    const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
-    canvas.width = canvas.height = 96;
-    pen.fillStyle = '#fff';
-    pen.font = "62px 'Bowlby One', Impact, sans-serif";
-    pen.textAlign = 'center';
-    pen.textBaseline = 'middle';
-    pen.fillText(text, 48, 51);
-    const map = new CanvasTexture(canvas);
-    map.colorSpace = SRGBColorSpace;
-    map.anisotropy = 4;
-    const mesh = new Mesh(new PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    const mesh = written(text, 96, 96, 62, '#fff', 0.62);
     mesh.position.set(x, -0.155, z);
     this.group.add(mesh);
   }
 
   clear(): void {
+    this.rest();
     this.pegs.forEach(({ mesh }) => this.group.remove(mesh));
     this.pegs.clear();
     this.ships.forEach((ship) => ship && this.group.remove(ship.model));
@@ -94,6 +134,74 @@ export class Board {
     this.low.fill(0);
     this.light.intensity = 0;
     this.aim([]);
+  }
+
+  // ---- Changing places with the other board
+
+  /** What goes up and down together: a ship with its cells, or one cell with what lies on it. */
+  private groups(): { cells: number[]; ship: Ship | null; late: number }[] {
+    const taken = new Set<number>(), late = (cells: number[]) => cells.reduce((sum, cell) => sum + columnOf(cell) + rowOf(cell), 0) / cells.length / 18;
+    const ships = this.ships.flatMap((ship, i) => {
+      if (!ship) return [];
+      const cells = cellsOfShip(i, ship.berth);
+      cells.forEach((cell) => taken.add(cell));
+      return [{ cells, ship: ship as Ship | null, late: late(cells) }];
+    });
+    const rest = new Set([...this.pegs.keys(), ...this.traps.keys(), ...this.seen.keys()].filter((cell) => !taken.has(cell)));
+    return [...ships, ...[...rest].map((cell) => ({ cells: [cell], ship: null, late: late([cell]) }))];
+  }
+  private sinkTo({ cells, ship }: { cells: number[]; ship: Ship | null }, depth: number, gone: boolean): void {
+    for (const cell of cells) {
+      this.sunken[cell] = depth;
+      this.gone[cell] = gone ? 1 : 0;
+      this.low[cell] = ship && !gone ? LOW * ship.up : 0;
+    }
+    if (ship) { ship.model.visible = !gone; ship.dip = depth; ship.model.position.y = SHIP_Y - depth; }
+    this.stale = true;
+  }
+  /** Ends any change of boards at once, with everything in its place. */
+  rest(): void {
+    this.change++;
+    for (const group of this.groups()) this.sinkTo(group, 0, false);
+    this.sunken.fill(0);
+    this.gone.fill(0);
+    this.blend(this.skin, 1);
+    this.tilt(0);
+  }
+
+  /** Everything goes down through the floor, and the floor closes over it. */
+  async tuck(): Promise<void> {
+    const { clock } = this, change = ++this.change, draw = (one: (k: number) => void) => (k: number) => { if (change === this.change) one(k); };
+    this.aim([]);
+    void clock.wait(0.4).then(() => clock.run(0.2, draw((k) => this.tilt(k))));
+    await Promise.all(this.groups().map(async (group) => {
+      const wait = group.late * SPREAD;
+      if (group.ship) sounds.tuck(wait + 0.12);
+      await clock.wait(wait);
+      await clock.run(0.46, draw((k) => {
+        const down = k / 0.6, up = (k - 0.6) / 0.4;
+        this.sinkTo(group, k < 0.6 ? DEPTH * down * (down * 1.25 - 0.25) : DEPTH * (1 - smooth(up)), k >= 0.6);
+      }));
+    }));
+  }
+  /** Takes over the place of another board: the colors turn, the floor opens and everything comes up with a hop. `along` hears how far the colors got. */
+  async emerge(from: Skin, along: (k: number) => void): Promise<void> {
+    const { clock } = this, change = ++this.change, groups = this.groups(), draw = (one: (k: number) => void) => (k: number) => { if (change === this.change) one(k); };
+    for (const group of groups) this.sinkTo(group, 0, true);
+    this.blend(from, 0);
+    this.tilt(1);
+    await Promise.all([
+      clock.run(0.6, draw((k) => { this.blend(from, k); along(smooth(k)); })),
+      clock.wait(0.2).then(() => clock.run(0.5, draw((k) => this.tilt(1 - spring(k))))),
+      ...groups.map(async (group) => {
+        const wait = group.late * SPREAD;
+        if (group.ship) sounds.pop(wait + 0.2);
+        await clock.wait(wait);
+        await clock.run(0.17, draw((k) => this.sinkTo(group, DEPTH * smooth(k), k === 1)));
+        await clock.run(0.62, draw((k) => this.sinkTo(group, DEPTH * (1 - spring(k)), false)));
+      }),
+    ]);
+    if (change === this.change) this.rest();
   }
 
   /** The sea as it stands, with no animation. */
@@ -226,7 +334,7 @@ export class Board {
   paint(ship: number, paint: Paint): void { const one = this.ships[ship]; if (one) { paintShip(one.model, paint); this.stale = true; } }
 
   private launch(ship: number, berth: Berth): Ship {
-    const model = shipModel(ship), made: Ship = { model, berth, up: 0, held: false };
+    const model = shipModel(ship), made: Ship = { model, berth, up: 0, held: false, dip: 0 };
     model.position.copy(berthAt(ship, berth, -1));
     model.rotation.y = berth.down ? -Math.PI / 2 : 0;
     this.group.add(model);
@@ -374,7 +482,7 @@ export class Board {
   /** Pegs stand higher on a ship. */
   private footOf(cell: number): number {
     const ship = this.ships.find((one, i) => one && !one.held && cellsOfShip(i, one.berth).includes(cell));
-    return PEG_Y + (ship ? Math.max(0, ship.model.position.y + 0.3 - PEG_Y) * Math.min(1, ship.up * 2) : 0);
+    return PEG_Y + (ship ? Math.max(0, ship.model.position.y + ship.dip + 0.3 - PEG_Y) * Math.min(1, ship.up * 2) : 0);
   }
 
   step(dt: number): void {
@@ -382,20 +490,35 @@ export class Board {
     this.stale = false;
     this.waves = this.waves.filter((wave) => (wave.t += dt) < 2);
     const under = new Float32Array(CELLS), matrix = new Matrix4();
-    this.ships.forEach((ship, i) => { if (ship && !ship.held) for (const cell of cellsOfShip(i, ship.berth)) under[cell] = LOW * ship.up; });
+    this.ships.forEach((ship, i) => { if (ship && !ship.held) for (const cell of cellsOfShip(i, ship.berth)) under[cell] = this.gone[cell] ? 0 : LOW * ship.up; });
     for (let cell = 0; cell < CELLS; cell++) {
       const gap = under[cell]! - this.low[cell]!;
       if (Math.abs(gap) > 0.002) { this.low[cell]! += gap * Math.min(1, dt * 18); this.stale = true; } else this.low[cell] = under[cell]!;
-      const at = middle(cell, this.heightOf(cell) - this.low[cell]!);
+      const at = middle(cell, this.heightOf(cell) - this.low[cell]! - this.sunken[cell]!);
       this.tiles.setMatrixAt(cell, matrix.makeTranslation(at.x, at.y - 0.05, at.z));
       this.holes.setMatrixAt(cell, matrix.makeTranslation(at.x, at.y + 0.106, at.z));
     }
     this.tiles.instanceMatrix.needsUpdate = this.holes.instanceMatrix.needsUpdate = true;
-    for (const { mesh, cell, loose } of this.pegs.values()) if (!loose) mesh.position.y = this.footOf(cell) + Math.max(0, this.heightOf(cell)) * 1.5;
-    for (const [pieces, over] of [[this.traps, 0], [this.seen, 0.03]] as const) for (const [cell, { model }] of pieces) model.position.y = this.footOf(cell) + over + Math.max(0, this.heightOf(cell));
+    for (const { mesh, cell, loose } of this.pegs.values()) { mesh.visible = !this.gone[cell]; if (!loose) mesh.position.y = this.footOf(cell) + Math.max(0, this.heightOf(cell)) * 1.5 - this.sunken[cell]!; }
+    for (const [pieces, over] of [[this.traps, 0], [this.seen, 0.03]] as const) for (const [cell, { model }] of pieces) { model.visible = !this.gone[cell]; model.position.y = this.footOf(cell) + over + Math.max(0, this.heightOf(cell)) - this.sunken[cell]!; }
     this.chips.step(dt);
     this.drops.step(dt);
   }
+}
+
+/** Flat letters, `size` wide, lying on the board. */
+function written(text: string, width: number, height: number, font: number, color: string, size: number): Mesh {
+  const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!;
+  Object.assign(canvas, { width, height });
+  pen.fillStyle = color;
+  pen.font = `${font}px 'Bowlby One', Impact, sans-serif`;
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  pen.fillText(text, width / 2, height / 2 + 3);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  return new Mesh(new PlaneGeometry(size, (size * height) / width).rotateX(-Math.PI / 2), new MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
 }
 
 const markOf = (ship: boolean, old: boolean) => `${ship}-${old}`;
