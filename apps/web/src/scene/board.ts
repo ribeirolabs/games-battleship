@@ -386,7 +386,7 @@ export class Board {
     if (shown.length) {
       const center = shown.reduce((sum, { cell }) => sum.add(middle(cell)), new Vector3()).divideScalar(shown.length);
       // Only marks that turned old change in place, with no fuss.
-      if (shown.some(({ cell }) => !this.seen.has(cell))) { sounds.ping(); this.ring(center, '#ffffff', 2.4, 0.8); await clock.wait(0.2); this.ring(center, COLORS.yellow, 2.4, 0.8); }
+      if (shown.some(({ cell, ship }) => !this.seen.get(cell)?.kind.startsWith(`${ship}-`))) { sounds.ping(); this.ring(center, '#ffffff', 2.4, 0.8); await clock.wait(0.2); this.ring(center, COLORS.yellow, 2.4, 0.8); }
       for (const { cell, ship, old } of shown) { this.pop(this.lay(this.seen, cell, markOf(ship, old), seenMark(ship, old))); await clock.wait(0.05); }
       await clock.wait(0.7);
     }

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import {
-  canHide, CARDS, createGame, decide, DEFAULT_SETTINGS, FLEET, manoeuvresFor, otherOf, readAction, SOLO_SETTINGS, step, viewFor, wakeAt,
+  canHide, CARDS, createGame, decide, DEFAULT_SETTINGS, FLEET, manoeuvresFor, otherOf, readAction, shipAt, SOLO_SETTINGS, step, viewFor, wakeAt,
   type Action, type Card, type Fleet, type Game, type GameEvent, type Play, type Player, type Settings,
 } from '../src/index.ts';
 import { seeded } from './seeded.ts';
@@ -166,16 +166,29 @@ test('manoeuvre: a ship hit once goes elsewhere, mended, and the old hit becomes
   expect(m.view(1).moves).toEqual([{ type: 'card', player: 0, card: 'manoeuvre', hid: false }, { type: 'moved', player: 0, cell: 0 }]);
 });
 
-test('what was shown before a ship moved stays as it was, marked old', () => {
-  const m = new Match(['manoeuvre', 'salvo']);
-  m.game.sides[1].hand = ['sonar'];
-  m.game.sides[0].shots = [0];
-  m.fire(0, 99);
-  m.play(1, { card: 'sonar', cell: 1 }); // 1, 2, 11, 12
+/** Player 1 was shown `cells` of the sea of player 0, whose ship 0 was hit at 0 and now goes to `to`. */
+function moveAfter(cells: number[], by: 'mirror' | 'sonar', to: number) {
+  const m = new Match(['manoeuvre']), me = m.game.sides[0];
+  me.shots = [0];
+  me.seen = cells.map((cell) => ({ cell, ship: shipAt(me.fleet, cell) !== null, open: by === 'mirror', moved: 0 }));
   const before = m.view(1).seas[0].seen;
-  expect(before.every((s) => s.ship && !s.old)).toBe(true);
-  m.play(0, { card: 'manoeuvre', ship: 0, berth: { cell: 90, down: false } });
-  expect(m.view(1).seas[0].seen).toEqual(before.map((s) => ({ ...s, old: true })));
+  expect(m.play(0, { card: 'manoeuvre', ship: 0, berth: { cell: to, down: false } })).toBe('done');
+  return { m, before, after: m.view(1).seas[0].seen };
+}
+
+test('what a mirror showed before a ship moved stays as it was, marked old', () => {
+  const { before, after } = moveAfter([1, 2, 91], 'mirror', 90);
+  expect(after).toEqual(before.map((s) => ({ ...s, old: true })));
+});
+
+test('a sonar stays on: a ship that moves in shows, one that moves out is water, and its owner hears nothing', () => {
+  const into = moveAfter([80, 81, 90, 91], 'sonar', 90);
+  expect(into.before.map((s) => s.ship)).toEqual([false, false, false, false]);
+  expect(into.after).toEqual([80, 81, 90, 91].map((cell) => ({ cell, ship: cell >= 90, old: false })));
+  expect(into.m.view(0).seas[0].seen).toEqual([]);
+  const out = moveAfter([1, 2], 'sonar', 90);
+  expect(out.before.every((s) => s.ship)).toBe(true);
+  expect(out.after).toEqual([1, 2].map((cell) => ({ cell, ship: false, old: false })));
 });
 
 test('sonar: shows a 2 by 2 in place of the shot, and the other one never learns where', () => {
