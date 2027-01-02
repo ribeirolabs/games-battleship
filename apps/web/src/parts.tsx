@@ -4,7 +4,7 @@ import { FLEET, type SeaView } from '@batalha-naval/rules';
 import { isMuted, setMuted } from './scene/sounds.ts';
 import { cellsOfShip, SHIPS } from './sea.ts';
 
-const Icon = ({ children }: { children: ReactNode }) => <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+export const Icon = ({ children }: { children: ReactNode }) => <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 
 export const Title = () => <h1 className="title">Batalha <span>Naval</span></h1>;
 
@@ -61,17 +61,16 @@ const DECKS = [
 /** What a shot just did to a fleet. `ship`: null when nobody may know which one was hit. */
 export interface Blow { sunk: boolean; ship: number | null; cell: number }
 
-/** A fleet as its own ships, in one row. Pegs show only where the one looking may know of them. */
+/** A fleet as its own ships, in two rows. Pegs show only where the one looking may know of them. */
 export function FleetStrip({ title, sea, blow }: { title: string; sea: SeaView; blow: Blow | null }) {
-  // Coming back to this row must not play an old blow again.
+  // Coming back to this fleet must not play an old blow again.
   const [old] = useState(blow?.cell), fresh = blow && blow.cell !== old ? blow : null;
   return (
     <section className="fleet" aria-label={title}>
-      <h2>{title}</h2>
       <ul key={fresh && fresh.ship === null ? fresh.cell : 'still'} className={fresh && fresh.ship === null ? 'jolted' : ''}>{FLEET.map(({ length }, ship) => {
         const sunk = !!sea.sunk[ship], berth = sea.fleet?.[ship] ?? sea.sunk[ship], cells = berth ? cellsOfShip(ship, berth) : [], struck = fresh?.ship === ship ? fresh : null, hits = cells.filter((cell) => sea.hits.includes(cell)).length;
         return (
-          <li key={struck ? `${ship}-${struck.cell}-${struck.sunk}` : ship} className={`${sunk ? 'sunk' : ''} ${struck ? (struck.sunk ? 'sinks' : 'struck') : ''}`} style={{ flexGrow: length }}>
+          <li key={struck ? `${ship}-${struck.cell}-${struck.sunk}` : ship} className={`${sunk ? 'sunk' : ''} ${struck ? (struck.sunk ? 'sinks' : 'struck') : ''}`} style={{ gridColumn: `span ${length}` }}>
             <svg viewBox={`0 -10 ${length * 20} 20`} role="img" aria-label={`${SHIPS[ship]}${sunk ? ', afundado' : hits ? `, ${hits} de ${length} atingidas` : ''}`}>
               {/* A little wider than on the board, or they would be threads on a phone. */}
               <g transform="scale(1 1.3)"><path className="hull" d={HULLS[ship]} /><g className="deck">{DECKS[ship]}</g></g>

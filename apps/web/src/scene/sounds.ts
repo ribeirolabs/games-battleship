@@ -60,6 +60,9 @@ export const sounds = {
   aim: () => tone('sine', 900, 1300, 0.05, 0.15),
   lift: () => tone('sine', 420, 620, 0.07, 0.15),
   drop: () => { hiss('bandpass', 1800, 700, 0.05, 0.6); tone('triangle', 260, 110, 0.09, 0.5); },
+  /** A ship goes through the floor, and another comes out. */
+  tuck: (delay: number) => { hiss('bandpass', 1300, 500, 0.05, 0.28, delay); tone('triangle', 240, 90, 0.08, 0.22, delay); },
+  pop: (delay: number) => { hiss('bandpass', 1700, 2600, 0.04, 0.2, delay); tone('triangle', 170, 380, 0.08, 0.26, delay); },
   launch: () => { hiss('lowpass', 1600, 120, 0.3, 0.6); tone('sine', 190, 50, 0.22, 0.4); tone('sine', 1500, 420, 0.62, 0.08, 0, 0.1); },
   peg: () => { hiss('bandpass', 2600, 900, 0.05, 0.8); tone('triangle', 320, 120, 0.1, 0.7); },
   splash: () => { tone('sine', 260, 70, 0.16, 0.5); hiss('bandpass', 500, 2400, 0.5, 0.6, 0.02, 0.05); hiss('highpass', 2500, 5000, 0.7, 0.13, 0.25, 0.1); },

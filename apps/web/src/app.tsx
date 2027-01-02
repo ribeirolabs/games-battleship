@@ -33,7 +33,12 @@ export function App() {
     addEventListener('keydown', wakeSound);
   }, []);
   const home = () => go({ at: 'home' });
-  const solo = (standing: Standing) => go({ at: 'solo', id: Date.now(), match: playLocal(standing) });
+  const solo = (standing: Standing) => {
+    const match = playLocal(standing);
+    // They left from the pause screen, and now asked to go on.
+    match.act({ type: 'pause', on: false });
+    go({ at: 'solo', id: Date.now(), match });
+  };
   return (
     <TableProvider>
       {screen.at === 'home' && <Home go={go} />}

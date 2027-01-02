@@ -38,7 +38,7 @@ const refuse = (refused: RoomRefusal) => ({ refused });
 /** Joins the rules to a room. No rule of the game belongs here. */
 export const game: Game<RoomState, RoomAction, RoomView> = {
   /** Raise it when the state, the actions or the view change, also in the rules. */
-  version: 3,
+  version: 4,
   maxSeats: PLAYERS,
 
   create: () => ({ settings: DEFAULT_SETTINGS, people: [], match: null }),

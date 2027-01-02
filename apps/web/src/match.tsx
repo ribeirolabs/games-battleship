@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { canHide, FLEET, hitsOn, isLegal, manoeuvresFor, otherOf, randomFleet, SIZE, squareAt, type Action, type Berth, type Card, type Fleet, type GameView, type Play, type SeaView } from '@batalha-naval/rules';
 import { CARD_TEXT, CardArt, cardNews, Hand, Played, type CardNews } from './cards.tsx';
 import { Clock, Exit, FleetStrip, Sound, type Blow } from './parts.tsx';
+import { PauseButton, PauseScreen } from './pause.tsx';
 import type { Impact } from './scene/board.ts';
 import { sounds } from './scene/sounds.ts';
 import { cellsOfShip, nameOf, settle, SHIPS, type Shot } from './sea.ts';
@@ -48,8 +49,16 @@ export function Match(props: MatchProps) {
     table.onCards = (next) => { const news = cardNews(next, names.current); if (news) setCard({ ...news, id: ++count.current }); };
     return () => { table.onShown = table.onImpact = table.onCards = () => {}; };
   }, [table]);
-  useEffect(() => table?.show(view), [table, view]);
-  return shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} fresh={fresh} news={card} />;
+  // A pause changes nothing on the table, where a shot may still be in the air.
+  const paused = !!view.paused;
+  useEffect(() => { if (!paused || !laid) table?.show(view); }, [table, view]);
+  useEffect(() => { if (!table) return; table.paused = paused; return () => { table.paused = false; }; }, [table, paused]);
+  return (
+    <>
+      {shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} fresh={fresh} news={card} />}
+      {view.paused && <PauseScreen paused={view.paused} {...props} />}
+    </>
+  );
 }
 
 /** What a card just did. */
@@ -57,12 +66,14 @@ interface News extends CardNews { id: number }
 
 interface Said { what: Impact; shot: Shot; mine: boolean }
 
-/** `quiet`: only read aloud, because the table already shows it. */
-function Bar({ title, note, tall = false, quiet = false, brief = false, view, offset, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'onExit'> & { title: string; note: string; tall?: boolean; quiet?: boolean; /** The title is only read aloud. */ brief?: boolean; warning: string | null }) {
+/** `fleet` takes the place of the words, which are then only read aloud, and `need` is the one line that must still be seen. */
+function Bar({ title, note, tall = false, fleet, need, view, offset, act, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'act' | 'onExit'> & { title: string; note: string; tall?: boolean; fleet?: ReactNode; need?: string | null; warning: string | null }) {
   return (
     <div className="bar">
-      <div className={tall ? 'status tall' : quiet ? 'status hidden' : 'status'} role="status"><h1 className={brief ? 'hidden' : undefined}>{title}</h1><p>{note}</p></div>
-      <span className="tools">{view.deadline !== null && <Clock until={view.deadline - offset} />}<Sound /><Exit warning={warning} onExit={onExit} /></span>
+      {fleet}
+      <div className={fleet ? 'hidden' : tall ? 'status tall' : 'status'} role="status"><h1>{title}</h1><p>{note}</p></div>
+      <span className="tools">{view.deadline !== null && <Clock until={view.deadline - offset} />}{view.phase === 'finished' || view.pauses === 0 ? <Sound /> : <PauseButton onPause={() => act({ type: 'pause', on: true })} />}<Exit warning={warning} onExit={onExit} /></span>
+      {fleet && need && <p className="need" aria-hidden="true">{need}</p>}
     </div>
   );
 }
@@ -137,7 +148,7 @@ function Placing({ view, names, offset, act, problem, present, solo, warning, on
   const note = problem ?? (ready ? `Esperando ${other}…` : !present ? `${other} está sem sinal` : view.seas[otherOf(view.you)].ready && !solo ? `${other} já está pronto` : 'Do jeito que você quiser');
   return (
     <Frame
-      top={<Bar tall title={title} note={note} view={view} offset={offset} warning={warning} onExit={onExit} />}
+      top={<Bar tall title={title} note={note} view={view} offset={offset} act={act} warning={warning} onExit={onExit} />}
       panel={
         <div className="panel">
           <p className="ship">{ready ? 'Sua frota está no mar' : 'Arraste para mover, toque para girar'}</p>
@@ -278,9 +289,12 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
   const note = need ?? (news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
   return (
     <Frame
-      top={<Bar brief={phase !== 'finished'} quiet={phase !== 'finished' && !need} title={title} note={phase === 'finished' ? need ?? '' : note} view={view} offset={offset} warning={phase === 'finished' ? null : warning} onExit={onExit} />}
+      top={<Bar
+        title={title} note={phase === 'finished' ? need ?? '' : note} need={need} view={view} offset={offset} act={act} warning={phase === 'finished' ? null : warning} onExit={onExit}
+        fleet={phase !== 'finished' && <FleetStrip key={home ? 'mine' : 'theirs'} title={home ? 'Sua frota' : `Frota ${of}`} sea={sea} blow={blow} />}
+      />}
       panel={playing ? (
-        <div className="panel playing">
+        <div className="playing">
           <div className="about"><CardArt card={playing.card} /><div><h2>{CARD_TEXT[playing.card].name}</h2><p>{stop ?? CARD_TEXT[playing.card].does}</p></div></div>
           <div className="row">
             <button className="blue" onClick={() => setPlaying(null)}>Voltar</button>
@@ -289,18 +303,17 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
           </div>
         </div>
       ) : (
-        <div className={cards ? 'panel battle with-cards' : 'panel battle'}>
-          <FleetStrip key={home ? 'mine' : 'theirs'} title={home ? 'Sua frota' : `Frota ${of}`} sea={sea} blow={blow} />
-          <div className="controls">
-            {cards && phase === 'battle' && <Hand cards={cards} onOpen={open} act={act} />}
-            {phase === 'finished' ? (
-              <div className="end">
-                <p>{shots} {shots === 1 ? 'tiro' : 'tiros'}, {shots ? Math.round((theirs.hits.length / shots) * 100) : 0}% de acerto</p>
-                <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
-              </div>
-            ) : <button className="red big" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? (turn!.shots > 1 ? `Escolha uma casa: ${turn!.shots} tiros` : 'Escolha uma casa') : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>}
+        phase === 'finished' ? (
+          <div className="end">
+            <p>{shots} {shots === 1 ? 'tiro' : 'tiros'}, {shots ? Math.round((theirs.hits.length / shots) * 100) : 0}% de acerto</p>
+            <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
           </div>
-        </div>
+        ) : (
+          <div className="battle">
+            {cards && <Hand cards={cards} onOpen={open} act={act} />}
+            <button className="red fire" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? (turn!.shots > 1 ? `Escolha uma casa: ${turn!.shots} tiros` : 'Escolha uma casa') : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>
+          </div>
+        )
       )}
     >
       <div className="touch" tabIndex={0} role="application" aria-label={`${atHome ? 'Seu mar' : `Mar ${of}`}. As setas miram${aimed === null ? '' : `, agora em ${nameOf(aimed)}`}, Enter ${placing ? 'joga a carta' : 'atira'}.`} onPointerDown={tap} onKeyDown={key} />
