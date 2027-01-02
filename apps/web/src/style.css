@@ -250,6 +250,10 @@ body:has(.pause) :is(.fleet *, .shout, .played, .played *) { animation-play-stat
   .frame.aside { gap: 8px; }
   .title { font-size: 26px; }
   .played { padding-bottom: 0; gap: 8px; }
+  .swap { width: min(560px, calc(100% - 32px)); padding: 12px 16px 16px; }
+  .swap[open] { gap: 8px; }
+  .swap .face { gap: 3px; padding: 8px 10px; }
+  .swap .face .art { width: 48px; height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .chip.fresh, .shout, .fleet, .fleet * { animation: none !important; } .played > *, .played.theirs .flies, .dealt .flies, .played .dim { animation-name: appear; } .played .rays, .played .turns { animation: none !important; } .played .rays { display: none; } :is(.theirs:not(.secret), .dealt) .turns { transform: rotateY(180deg); } .dealt .spare { display: none; } .switch input::before { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .ending, .ending * { animation: none !important; } .told .result { opacity: 1; } .sweep { display: none; } }

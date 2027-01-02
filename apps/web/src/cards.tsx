@@ -61,7 +61,7 @@ export function Hand({ cards: { hand, misses }, fresh, onOpen }: { cards: NonNul
 export function Swap({ offer, hand, act, children }: { offer: Offer; hand: Card[]; act(action: Action): void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null), { name, does } = CARD_TEXT[offer.card];
   // No button gets the focus: whoever was shooting with Enter must not swap by accident.
-  const open = () => { dialog.current?.showModal(); dialog.current?.focus(); };
+  const open = () => { dialog.current?.showModal(); dialog.current?.focus(); dialog.current?.scrollTo(0, 0); };
   useEffect(open, []);
   const swap = (drop: Card | null) => { sounds.card(); act({ type: 'swap', offer: offer.id, drop }); };
   return (
