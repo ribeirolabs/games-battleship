@@ -1,8 +1,8 @@
 // The special cards: how they look, what they say, and choosing one.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CARDS, HAND_SIZE, MISSES_PER_CARD, type Action, type Card, type GameView } from '@batalha-naval/rules';
 import { sounds } from './scene/sounds.ts';
-import { nameOf } from './sea.ts';
+import { CARD_SHOWS, nameOf } from './sea.ts';
 
 export const CARD_TEXT: Record<Card, { name: string; does: string }> = {
   mirror: { name: 'Espelho', does: 'Esconda na sua água. Se o rival atirar nele, você vê as 9 casas em volta do mesmo ponto no mar dele.' },
@@ -67,15 +67,39 @@ export function Hand({ cards, onOpen, act }: { cards: NonNullable<GameView['card
   );
 }
 
+/** `played`: a card was just played. Its `card` is null when they keep it a secret. */
+export interface CardNews { title: string; text: string; played?: { card: Card | null; mine: boolean } }
+
+/** The card over the board while it is being played. The other's comes in face down, turns, and falls into the sea. */
+export function Played({ news: { title, text, played }, other }: { news: CardNews; other: string }) {
+  const { card, mine } = played!;
+  return (
+    <div className={`played ${mine ? 'mine' : 'theirs'}${card ? '' : ' secret'}`} style={{ '--shows': `${mine ? CARD_SHOWS.mine : CARD_SHOWS.theirs}s` } as CSSProperties} aria-hidden="true">
+      <i className="rays" />
+      <p className="who">{mine ? 'Você jogou' : `${other} jogou`}</p>
+      <div className="flies"><div className="turns">
+        <div className="side back"><b>?</b></div>
+        {card && <div className="side front"><CardArt card={card} /><strong>{title}</strong></div>}
+      </div></div>
+      <p className="what">{text}</p>
+    </div>
+  );
+}
+
 /** What the cards just did, for the one looking. Null when there is nothing to tell. */
-export function cardNews({ moves, you }: GameView, other: string): { title: string; text: string } | null {
+export function cardNews({ moves, you }: GameView, other: string): CardNews | null {
   const find = <T extends GameView['moves'][number]['type']>(...types: T[]) => moves.find((m): m is Extract<GameView['moves'][number], { type: T }> => types.includes(m.type as T));
   const trap = find('mine', 'mirror'), moved = find('moved'), card = find('card'), skipped = find('skipped');
   if (trap?.type === 'mine') return trap.player === you ? { title: 'Mina!', text: `${other} perde a próxima vez` } : { title: 'Mina!', text: 'Você perde a próxima vez' };
   if (trap) return trap.player === you ? { title: 'Espelho!', text: `Veja o mar em volta de ${nameOf(trap.cell)}` } : { title: 'Espelho!', text: `${other} viu o seu mar em volta de ${nameOf(trap.cell)}` };
-  if (moved) return { title: 'Manobra!', text: moved.player === you ? 'Seu navio está inteiro de novo' : `Um navio fugiu: ${nameOf(moved.cell)} virou água` };
-  if (card) return card.card ? { title: CARD_TEXT[card.card].name, text: { mirror: 'Escondido no seu mar', mines: 'Escondidas no seu mar', manoeuvre: '', sonar: 'Amarelo é navio, contorno é água', salvo: 'Você tem dois tiros' }[card.card] }
-    : { title: 'Carta!', text: card.hid ? `${other} escondeu algo no mar` : `${other} jogou uma carta` };
+  if (card) {
+    const mine = card.player === you, played = { card: card.card, mine };
+    if (!card.card) return { title: 'Carta secreta', text: `${other} escondeu algo no mar`, played };
+    const text = mine
+      ? { mirror: 'Escondido no seu mar', mines: 'Escondidas no seu mar', manoeuvre: 'Seu navio está inteiro de novo', sonar: 'Amarelo é navio, contorno é água', salvo: 'Você tem dois tiros' }
+      : { mirror: '', mines: '', manoeuvre: `O navio atingido em ${moved ? nameOf(moved.cell) : ''} fugiu, consertado`, sonar: `${other} espiou 4 casas do seu mar`, salvo: `${other} tem dois tiros` };
+    return { title: CARD_TEXT[card.card].name, text: text[card.card], played };
+  }
   if (skipped) return { title: 'Perdeu a vez', text: skipped.player === you ? 'Você atirou numa mina' : `${other} atirou numa mina` };
   return null;
 }
