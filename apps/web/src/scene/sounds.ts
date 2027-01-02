@@ -73,6 +73,12 @@ export const sounds = {
   splash: () => { tone('sine', 260, 70, 0.16, 0.5); hiss('bandpass', 500, 2400, 0.5, 0.6, 0.02, 0.05); hiss('highpass', 2500, 5000, 0.7, 0.13, 0.25, 0.1); },
   boom: (volume: number) => { hush(0.35, 1); hiss('lowpass', 2600, 70, 0.9, volume); tone('sine', 130, 30, 0.6, volume * 0.9); hiss('highpass', 3000, 900, 0.12, volume * 0.5); },
   card: () => { hiss('highpass', 3000, 6000, 0.09, 0.25); tone('triangle', 520, 780, 0.1, 0.3, 0.05); },
+  /** The deck is shuffled, and one card turns over. The times follow `.dealt` in style.css. */
+  shuffle: () => {
+    for (let i = 0; i < 12; i++) hiss('bandpass', 1800 + (i % 3) * 500, 3600, 0.05, 0.3, 0.25 + i * 0.095);
+    hiss('bandpass', 600, 3400, 0.3, 0.5, 1.65, 0.15);
+    [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, i === 3 ? 0.5 : 0.12, 0.28, 1.95 + i * 0.08));
+  },
   /** A card comes down on the table. The other's is a warning. */
   play: (own: boolean) => { hiss('bandpass', 700, 3200, 0.28, 0.5, 0, 0.12); (own ? [392, 587] : [330, 247, 330]).forEach((f, i) => tone('square', f, f, 0.16, 0.07, 0.25 + i * 0.13)); tone('triangle', 200, 70, 0.16, 0.6, 0.25); },
   /** A spanner, and then all is well. */

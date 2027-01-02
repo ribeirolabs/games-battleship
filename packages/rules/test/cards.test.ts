@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import {
-  canHide, CARDS, createGame, decide, DEFAULT_SETTINGS, FLEET, manoeuvresFor, otherOf, readAction, shipAt, SOLO_SETTINGS, step, viewFor, wakeAt,
+  canHide, CARDS, createGame, decide, DEFAULT_SETTINGS, FLEET, manoeuvresFor, otherOf, readAction, restoreGame, shipAt, SOLO_SETTINGS, step, viewFor, wakeAt,
   type Action, type Card, type Fleet, type Game, type GameEvent, type Play, type Player, type Settings,
 } from '../src/index.ts';
 import { seeded } from './seeded.ts';
@@ -31,37 +31,76 @@ class Match {
   heard(player: Player) { return this.view(player).moves.map((m) => m.type); }
 }
 
-test('every fifth miss brings two cards, and only the one who chooses sees them', () => {
+test('every fifth miss brings a card at random, straight into the hand, and only its owner sees which', () => {
   const m = new Match();
   for (let i = 0; i < 4; i++) { m.fire(0, 99 - i); m.fire(1, i % 2 ? 99 - i : i); }
   expect(m.view(0).cards).toEqual({ hand: [], offer: null, misses: 4 });
   m.fire(0, 90);
-  const offer = m.view(0).cards!.offer!;
-  expect(new Set(offer.cards).size).toBe(2);
-  expect(m.view(0).cards!.misses).toBe(0);
-  expect(m.heard(1)).toEqual(['fired', 'offered']);
-  expect(JSON.stringify(m.view(1))).not.toContain(offer.cards[0]);
-  // In the other's turn, which stays as it was.
-  const { turn } = m.game, other = CARDS.find((c) => !offer.cards.includes(c))!;
-  expect(m.act(0, { type: 'pick', offer: offer.id, card: other, drop: null })).toBe('bad-move');
-  expect(m.act(0, { type: 'pick', offer: offer.id, card: offer.cards[1]!, drop: null })).toBe('done');
-  expect(m.game).toMatchObject({ turn, current: 1 });
-  expect(m.view(1)).toMatchObject({ seas: [{ cards: 1 }, {}], moves: [{ type: 'picked', took: true, card: null }] });
-  expect(m.act(0, { type: 'pick', offer: offer.id, card: null, drop: null })).toBe('ignored');
+  const { hand, offer, misses } = m.view(0).cards!;
+  expect([hand.length, offer, misses]).toEqual([1, null, 0]);
+  expect(m.view(0).moves).toMatchObject([{ type: 'fired' }, { type: 'dealt', player: 0, card: hand[0], full: false }]);
+  expect(m.view(1)).toMatchObject({ choosing: null, turn: { player: 1 }, seas: [{ cards: 1 }, {}], moves: [{ type: 'fired' }, { type: 'dealt', card: null, full: false }] });
+  expect(JSON.stringify(m.view(1))).not.toContain(hand[0]);
+  expect(m.fire(1, 50)).toBe('done');
 });
 
-test('a full hand swaps or refuses, and misses made before choosing are not lost', () => {
-  const m = new Match(['salvo', 'salvo']);
-  m.game.sides[0].misses = 9;
+test('all cards come, but never one that is in the hand', () => {
+  const came = new Set<Card>(), m = new Match();
+  for (let i = 0; i < 60; i++) {
+    Object.assign(m.game, { current: 0, sides: [{ ...m.game.sides[0], hand: ['sonar'], misses: 4 }, { ...m.game.sides[1], shots: [] }] });
+    m.fire(0, 99);
+    came.add(m.view(0).cards!.hand[1]!);
+  }
+  expect([...came].sort()).toEqual(CARDS.filter((c) => c !== 'sonar').sort());
+});
+
+test('with a full hand the game waits until they swap one or keep both', () => {
+  for (const drop of ['sonar', null] as const) {
+    const m = new Match(['salvo', 'sonar']);
+    m.game.sides[0].misses = 4;
+    m.fire(0, 99);
+    const { id, card } = m.view(0).cards!.offer!, swap = (player: Player, offer: number, out: Card | null) => m.act(player, { type: 'swap', offer, drop: out });
+    expect(['salvo', 'sonar']).not.toContain(card);
+    expect(m.view(0).choosing).toBe(0);
+    expect(m.view(1)).toMatchObject({ choosing: 0, turn: { player: 1 }, cards: { offer: null } });
+    expect(JSON.stringify(m.view(1))).not.toContain(card);
+    expect(decide(m.view(1), 'hard', m.random)).toBeNull();
+    expect(m.fire(1, 50)).toBe('ignored');
+    expect(swap(1, id, null)).toBe('ignored');
+    expect(swap(0, id + 1, null)).toBe('ignored');
+    expect(swap(0, id, card)).toBe('no-card');
+    expect(swap(0, id, drop)).toBe('done');
+    expect(m.view(0)).toMatchObject({ choosing: null, cards: { hand: ['salvo', drop ? card : 'sonar'], offer: null, misses: 0 } });
+    expect(m.view(1).moves).toEqual([{ type: 'swapped', player: 0, took: drop !== null }]);
+    expect(m.fire(1, 50)).toBe('done');
+  }
+});
+
+test('the clock while a card comes in, and while one is swapped', () => {
+  const online = { ...DEFAULT_SETTINGS, cards: 1 }, m = new Match([], online);
+  m.game.sides[0].misses = 4;
   m.fire(0, 99);
-  const { id, cards } = m.view(0).cards!.offer!;
-  expect(m.view(0).cards!.misses).toBe(5);
-  expect(m.act(0, { type: 'pick', offer: id, card: cards[0]!, drop: null })).toBe('hand-full');
-  expect(m.act(0, { type: 'pick', offer: id, card: cards[0]!, drop: 'mines' })).toBe('no-card');
-  expect(m.act(0, { type: 'pick', offer: id, card: cards[0]!, drop: 'salvo' })).toBe('done');
-  expect(m.view(0).cards).toMatchObject({ hand: ['salvo', cards[0]], misses: 0, offer: { id: id + 1 } });
-  expect(m.act(0, { type: 'pick', offer: id + 1, card: null, drop: null })).toBe('done');
-  expect(m.view(0).cards).toMatchObject({ hand: ['salvo', cards[0]], offer: null });
+  expect(m.game.deadline).toBe(34_000);
+  const full = new Match(['salvo', 'sonar'], online);
+  full.game.sides[0].misses = 4;
+  full.fire(0, 99);
+  expect(full.game.deadline).toBe(24_000);
+  // Away, they are not waited for. Out of time, the hand stays and the other one's turn starts afresh.
+  full.run({ type: 'presence', player: 0, present: false });
+  expect(full.game.deadline).toBe(5_000);
+  const at = wakeAt(full.game)!;
+  full.run({ type: 'wake' }, at);
+  expect(full.view(1)).toMatchObject({ choosing: null, turn: { player: 1 }, deadline: at + 30_000, seas: [{ cards: 2 }, {}], moves: [{ type: 'swapped', took: false }] });
+});
+
+test('a match kept from when two cards were offered goes on, with a card at the next miss', () => {
+  const m = new Match(), old = JSON.parse(JSON.stringify(m.game));
+  Object.assign(old, { v: 2, moves: [{ type: 'offered', player: 0 }] });
+  Object.assign(old.sides[0], { offer: { id: 1, cards: ['salvo', 'sonar'] }, offers: 1 });
+  m.game = restoreGame(old)!;
+  expect(m.view(0)).toMatchObject({ choosing: null, cards: { offer: null, misses: 5 }, moves: [] });
+  m.fire(0, 99);
+  expect(m.view(0).cards!.hand).toHaveLength(1);
 });
 
 test('the classic game has no cards', () => {
@@ -220,7 +259,7 @@ test('whole matches by the computer: always legal, always end, and no secret eve
     let game = createGame({ ...SOLO_SETTINGS, cards: 1, again: seed % 3 ? 0 : 1 }, env);
     for (let steps = 0; game.phase !== 'finished'; steps++) {
       expect(steps).toBeLessThan(600);
-      const player: Player = game.phase === 'place' ? (game.sides[0].ready ? 1 : 0) : game.current;
+      const player: Player = game.phase === 'place' ? (game.sides[0].ready ? 1 : 0) : viewFor(game, 0).choosing ?? game.current;
       const action = decide(viewFor(game, player), level, randomInt)!;
       expect(readAction(JSON.parse(JSON.stringify(action)))).toEqual(action);
       const out = step(game, { type: 'action', player, action }, env);
@@ -232,11 +271,11 @@ test('whole matches by the computer: always legal, always end, and no secret eve
         // The same game with the other's secrets changed must look the same.
         const twin = JSON.parse(JSON.stringify(game)) as Game, them = twin.sides[otherOf(you)];
         them.hand = them.hand.map(() => 'mines');
-        them.offer = them.offer && { id: 77, cards: ['salvo'] };
+        them.offer = them.offer && { id: 77, card: 'salvo' };
         them.misses = 3;
         them.traps = them.traps.filter((t) => them.shots.includes(t.cell));
         twin.sides[you].seen = twin.sides[you].seen.filter((s) => s.open);
-        for (const move of twin.moves) if (move.player !== you && ((move.type === 'card' && move.hid) || move.type === 'picked')) move.card = 'mines';
+        for (const move of twin.moves) if (move.player !== you && ((move.type === 'card' && move.hid) || move.type === 'dealt')) move.card = 'mines';
         expect(viewFor(twin, you)).toEqual(viewFor(game, you));
       }
       for (const side of game.sides) {
@@ -263,8 +302,8 @@ test('helpers for the screen', () => {
 test('cards from outside', () => {
   const card = (play: unknown) => readAction({ type: 'card', turn: 1, play });
   expect(card({ card: 'mines', cells: [1, 2], x: 1 })).toEqual({ type: 'card', turn: 1, play: { card: 'mines', cells: [1, 2] } });
-  expect(readAction({ type: 'pick', offer: 1, card: 'salvo', drop: null, x: 1 })).toEqual({ type: 'pick', offer: 1, card: 'salvo', drop: null });
+  expect(readAction({ type: 'swap', offer: 1, drop: null, x: 1 })).toEqual({ type: 'swap', offer: 1, drop: null });
   for (const bad of [null, 'salvo', {}, { card: 'shield' }, { card: 'mirror' }, { card: 'sonar', cell: 100 }, { card: 'mines', cells: [1] }, { card: 'mines', cells: [1, 2, 3] },
     { card: 'mines', cells: [1, '2'] }, { card: 'manoeuvre', ship: 5, berth: ROWS[0] }, { card: 'manoeuvre', ship: '0', berth: ROWS[0] }, { card: 'manoeuvre', ship: 0, berth: { cell: 1 } }]) expect(card(bad)).toBeNull();
-  for (const bad of [{ offer: 1, card: 'salvo' }, { offer: '1', card: null, drop: null }, { offer: 1, card: 'shield', drop: null }]) expect(readAction({ type: 'pick', ...bad })).toBeNull();
+  for (const bad of [{ offer: 1 }, { offer: '1', drop: null }, { offer: 1, drop: 'shield' }]) expect(readAction({ type: 'swap', ...bad })).toBeNull();
 });

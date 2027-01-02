@@ -55,19 +55,25 @@ test('two devices play a whole match, a third stays out, and they go back to the
     devices.forEach((d, i) => expect(match(d).seas[i === 0 ? 1 : 0].fleet).toBeNull());
     const shooter = match(ana).turn!.player;
     // Cards go through the real server too, and the other device only hears that there is one.
-    const me = devices[shooter]!, them = devices[shooter === 0 ? 1 : 0]!, { hand, offer } = match(me).cards!;
-    if (offer && !hand.length) {
-      play(me, { type: 'pick', offer: offer.id, card: offer.cards[0]!, drop: null });
-      await until(() => expect(match(them).seas[shooter].cards).toBe(1));
-      if (offer.cards[0] === 'salvo') {
-        play(me, { type: 'card', turn, play: { card: 'salvo' } });
-        await until(() => expect(match(them).moves).toEqual([{ type: 'card', player: shooter, card: null, hid: false }]));
-        expect(match(them).turn!.shots).toBe(2);
-      }
-      gotCard = true;
+    const me = devices[shooter]!, them = devices[shooter === 0 ? 1 : 0]!, { hand } = match(me).cards!;
+    expect(match(them).seas[shooter].cards).toBe(hand.length);
+    if (hand.includes('salvo')) {
+      play(me, { type: 'card', turn, play: { card: 'salvo' } });
+      await until(() => expect(match(them).moves).toEqual([{ type: 'card', player: shooter, card: 'salvo', hid: false }]));
+      expect(match(them).turn!.shots).toBe(2);
     }
+    gotCard ||= hand.length > 0;
     play(devices[shooter]!, { type: 'fire', turn, cell: shooter === first ? good.shift()! : bad.shift()! });
     await until(() => expect(match(ana).turn?.id).not.toBe(turn));
+    // With a full hand, both wait until one was swapped.
+    const { choosing } = match(ana);
+    if (choosing !== null) {
+      const d = devices[choosing]!;
+      await until(() => expect(match(d).cards!.offer).not.toBeNull());
+      const { offer, hand: [drop] } = match(d).cards!;
+      play(d, { type: 'swap', offer: offer!.id, drop: drop! });
+      await until(() => devices.forEach((one) => expect(match(one).choosing).toBeNull()));
+    }
   }
   expect(gotCard).toBe(true);
   await until(() => devices.forEach((d) => expect(match(d)).toMatchObject({ phase: 'finished', winner: first, seas: [{ fleet: fleets[0] }, { fleet: fleets[1] }] })));

@@ -7,6 +7,8 @@ export const cellsOfShip = (ship: number, berth: Berth): number[] => cellsOf(FLE
 
 /** How long a card stays over the board when it is played, seconds: yours, which you know, and the other's, which is news. */
 export const CARD_SHOWS = { mine: 1.3, theirs: 2.2 };
+/** How long a new card takes to be shuffled, drawn and read, seconds. The rules give this time back: see DEAL_SECONDS. */
+export const DEAL_SHOWS = 3.8;
 
 export interface Shot { cell: number; hit: boolean; /** The ship that went down with it. */ sunk: number | null }
 

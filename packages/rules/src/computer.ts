@@ -1,5 +1,5 @@
 import { berthsFor, CELLS, cellsOf, FLEET, SIZE, type RandomInt } from './board.ts';
-import { around, canHide, HAND_SIZE, manoeuvresFor, squareAt, type Card, type Play } from './cards.ts';
+import { around, canHide, manoeuvresFor, squareAt, type Card, type Play } from './cards.ts';
 import { otherOf, type Action } from './game.ts';
 import type { GameView } from './view.ts';
 
@@ -45,13 +45,17 @@ const waterIn = (view: GameView): number[] => {
   return [...misses, ...seen.filter((s) => !s.ship && !s.old).map((s) => s.cell)];
 };
 
-/** What the computer does now, in its turn or while placing, or null when it is not its time. Like `aim`, it only knows its own view. */
+/** What the computer does now, in its turn, while placing or with a card to swap, or null when it is not its time. Like `aim`, it only knows its own view. */
 export function decide(view: GameView, level: Level, randomInt: RandomInt): Action | null {
   const mine = view.seas[view.you], { turn, cards } = view;
   // Its fleet is already at random.
   if (view.phase === 'place') return mine.ready ? null : { type: 'place', fleet: mine.fleet!, ready: true };
-  if (turn?.player !== view.you) return null;
-  if (cards?.offer) return choose(cards.offer.id, cards.offer.cards, cards.hand, level, randomInt);
+  if (!turn || (view.choosing ?? turn.player) !== view.you) return null;
+  if (cards?.offer) {
+    // The new card for the worst one, if it is better.
+    const { id, card } = cards.offer, [worst] = [...cards.hand].sort((a, b) => WORTH.indexOf(a) - WORTH.indexOf(b));
+    return { type: 'swap', offer: id, drop: WORTH.indexOf(card) > WORTH.indexOf(worst!) ? worst! : null };
+  }
   if (cards && turn.mayPlay) for (const card of cards.hand) {
     const play = planCard(view, card, level, randomInt);
     if (play) return { type: 'card', turn: turn.id, play };
@@ -59,14 +63,6 @@ export function decide(view: GameView, level: Level, randomInt: RandomInt): Acti
   return { type: 'fire', turn: turn.id, cell: aim(view, level, randomInt) };
 }
 
-/** easy takes any. hard takes the one it makes most of, and swaps a worse one for it. */
-function choose(offer: number, cards: Card[], hand: Card[], level: Level, randomInt: RandomInt): Action {
-  const worth = (card: Card) => WORTH.indexOf(card), byWorth = (a: Card, b: Card) => worth(b) - worth(a);
-  const card = level === 'easy' ? cards[randomInt(cards.length)]! : [...cards].sort(byWorth)[0]!;
-  if (hand.length < HAND_SIZE) return { type: 'pick', offer, card, drop: null };
-  const worst = [...hand].sort(byWorth).at(-1)!;
-  return worth(card) > worth(worst) ? { type: 'pick', offer, card, drop: worst } : { type: 'pick', offer, card: null, drop: null };
-}
 /** From least to most, by how often it won in simulated matches where only one side got that card. */
 const WORTH: readonly Card[] = ['mines', 'mirror', 'sonar', 'salvo', 'manoeuvre'];
 
