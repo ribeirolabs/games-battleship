@@ -1,13 +1,13 @@
 import { CELLS, cellsOf, FLEET, isCell, isLegal, randomFleet, shipAt, type Fleet, type RandomInt } from './board.ts';
-import { countMiss, pick, playCard, spring, type Card, type Glimpse, type Offer, type Play, type StoredGlimpse, type Trap } from './cards.ts';
-import { AWAY_SECONDS, PAUSE_SECONDS, PAUSES, type Settings } from './settings.ts';
+import { MISSES_PER_CARD, countMiss, playCard, spring, swap, type Card, type Glimpse, type Offer, type Play, type StoredGlimpse, type Trap } from './cards.ts';
+import { AWAY_SECONDS, DEAL_SECONDS, PAUSE_SECONDS, PAUSES, SWAP_SECONDS, type Settings } from './settings.ts';
 
 const SECOND = 1000;
 /** Something sent just before the clock ends still counts when it lands this much later. */
 export const GRACE_MS = SECOND;
 /** The least time on the clock after a pause. */
 const BACK_MS = 5 * SECOND;
-const GAME_VERSION = 2;
+const GAME_VERSION = 3;
 
 /**
  * place: both put their ships where they want, at the same time.
@@ -31,11 +31,11 @@ export interface Side {
   ready: boolean;
   // The rest is for the cards, and stays empty without them.
   hand: Card[];
-  /** Waiting for a choice. */
+  /** Waiting for a choice. Until then nobody shoots. */
   offer: Offer | null;
   /** How many offers there were. */
   offers: number;
-  /** Shots in the water that have not brought an offer yet. */
+  /** Shots in the water that have not brought a card yet. */
   misses: number;
   /** What this player hid in their sea. */
   traps: Trap[];
@@ -54,10 +54,10 @@ export type Move =
   | { type: 'began'; player: Player }
   /** `player` shot at `cell` of the other's sea. `sunk`: the ship that went down with it. `auto`: their time ran out, and the cell was drawn. */
   | { type: 'fired'; player: Player; cell: number; hit: boolean; sunk: number | null; auto: boolean }
-  /** There are cards to choose from. */
-  | { type: 'offered'; player: Player }
-  /** `took: false`: they wanted neither. `card` is null for the other player. */
-  | { type: 'picked'; player: Player; took: boolean; card: Card | null }
+  /** Got a card, which is null for the other player. `full`: it waits until they choose what to give up for it. */
+  | { type: 'dealt'; player: Player; card: Card | null; full: boolean }
+  /** `took: false`: they kept what they had. */
+  | { type: 'swapped'; player: Player; took: boolean }
   /** Played a card. `card` is null for the other player when something was hidden: a mirror or mines, they don't learn which. */
   | { type: 'card'; player: Player; card: Card | null; hid: boolean }
   /** A ship of `player` left, mended. `cell`: where it was hit, now water. */
@@ -110,8 +110,8 @@ export type Action =
   | { type: 'place'; fleet: Fleet; ready: boolean }
   /** `turn` says what the player was looking at, so that a shot that arrives late is not taken for another. */
   | { type: 'fire'; turn: number; cell: number }
-  /** Takes one of the cards of this offer, or none. `drop`: gives up this one from the hand for it. */
-  | { type: 'pick'; offer: number; card: Card | null; drop: Card | null }
+  /** Gives up `drop` from the hand for the card of this offer. null: keeps the hand as it is. */
+  | { type: 'swap'; offer: number; drop: Card | null }
   | { type: 'card'; turn: number; play: Play }
   /** Stops the game for both, or goes on. */
   | { type: 'pause'; on: boolean };
@@ -127,9 +127,9 @@ export type GameEvent =
 
 /**
  * bad-fleet: a ship leaves the sea or lies over another. already-fired: at that cell.
- * no-card: not in their hand. card-used: one each turn, before shooting. hand-full: one must go first. bad-target: the card can't go there.
+ * no-card: not in their hand. card-used: one each turn, before shooting. bad-target: the card can't go there.
  */
-export type GameRefusal = 'no-card' | 'card-used' | 'hand-full' | 'bad-target' | 'not-your-turn' | 'bad-fleet' | 'already-fired' | 'bad-move';
+export type GameRefusal = 'no-card' | 'card-used' | 'bad-target' | 'not-your-turn' | 'bad-fleet' | 'already-fired' | 'bad-move';
 
 /** What the rules need from outside. */
 export interface RulesEnv { now: number; randomInt: RandomInt }
@@ -153,8 +153,12 @@ export function createGame(settings: Settings, { now, randomInt }: RulesEnv): Ga
 /** A stored game, or null when there is none or another version wrote it. */
 export function restoreGame(stored: unknown): Game | null {
   const g = stored as Game | null | undefined;
+  if (g?.v !== GAME_VERSION && g?.v !== 2) return null;
   // Matches kept before there was a pause lack its fields.
-  return g?.v === GAME_VERSION ? { ...g, paused: g.paused ?? null, pauses: g.pauses ?? [0, 0] } : null;
+  const game: Game = { ...g, v: GAME_VERSION, paused: g.paused ?? null, pauses: g.pauses ?? [0, 0] };
+  // An offer used to be two cards to choose from: the next miss brings a card instead.
+  if (g.v === 2) { game.moves = []; game.sides = g.sides.map((side) => (side.offer ? { ...side, offer: null, misses: MISSES_PER_CARD } : side)) as [Side, Side]; }
+  return game;
 }
 
 /** When to send the next `wake`. null: not until something else happens. With nobody there, the game stands still. */
@@ -200,8 +204,12 @@ function act(g: Game, player: Player, a: Action, env: RulesEnv): Outcome {
     return 'done';
   }
   if (g.phase !== 'battle' || g.paused) return 'ignored';
-  if (a.type === 'pick') return pick(g, player, a.offer, a.card, a.drop, env.randomInt);
-  if (a.turn !== g.turn) return 'ignored';
+  if (a.type === 'swap') {
+    const swapped = swap(g, player, a.offer, a.drop);
+    if (swapped === 'done') startClock(g, env);
+    return swapped;
+  }
+  if (a.turn !== g.turn || choosing(g) !== null) return 'ignored';
   if (g.current !== player) return 'not-your-turn';
   if (a.type === 'card') {
     const played = playCard(g, a.play);
@@ -257,10 +265,21 @@ function begin(g: Game, env: RulesEnv): void {
 }
 
 /** The clock starts again for every shot. */
-function startTurn(g: Game, player: Player, { now }: RulesEnv): void {
+function startTurn(g: Game, player: Player, env: RulesEnv): void {
   g.turn++;
   g.current = player;
-  const clock = g.sides[player].present ? g.settings.turn : AWAY_SECONDS;
+  startClock(g, env);
+  // Nobody loses time to watching a card come in.
+  if (g.deadline !== null && g.moves.some((move) => move.type === 'dealt')) g.deadline += DEAL_SECONDS * SECOND;
+}
+
+/** Who has to choose what to give up for a new card. Nothing else goes on meanwhile. */
+export const choosing = (g: Game): Player | null => (g.sides[0].offer ? 0 : g.sides[1].offer ? 1 : null);
+/** The one everybody waits for, in `battle`. */
+const awaited = (g: Game): Player => choosing(g) ?? g.current;
+
+function startClock(g: Game, { now }: RulesEnv): void {
+  const clock = !g.sides[awaited(g)].present ? AWAY_SECONDS : g.settings.turn && choosing(g) !== null ? SWAP_SECONDS : g.settings.turn;
   g.deadline = clock ? now + clock * SECOND : null;
 }
 
@@ -280,7 +299,7 @@ function pause(g: Game, player: Player, { now }: RulesEnv): Outcome {
 
 /** The clock goes on from where it was, with a moment at least to find one's way back. */
 function resume(g: Game, env: RulesEnv): Outcome {
-  const { left } = g.paused!, away = g.phase === 'battle' && !g.sides[g.current].present;
+  const { left } = g.paused!, away = g.phase === 'battle' && !g.sides[awaited(g)].present;
   g.paused = null;
   const clock = away ? AWAY_SECONDS * SECOND : left === null ? null : Math.max(left, BACK_MS);
   g.deadline = clock === null ? null : env.now + clock;
@@ -303,11 +322,11 @@ function presence(g: Game, player: Player, present: boolean, env: RulesEnv): Out
     if (wasEmpty && g.settings.place) g.deadline = env.now + g.settings.place * SECOND;
     beginIfReady(g, env);
   } else if (g.phase === 'battle') {
-    const clock = g.sides[g.current].present ? g.settings.turn : AWAY_SECONDS, fresh = clock ? env.now + clock * SECOND : null;
-    if (wasEmpty) g.deadline = fresh;
+    const left = g.deadline;
+    if (wasEmpty) startClock(g, env);
+    else if (awaited(g) === player && !present) { startClock(g, env); g.deadline = Math.min(left ?? Infinity, g.deadline!); }
     // Coming back does not add time: losing signal must not be a way to think longer.
-    else if (g.current === player && !present) g.deadline = Math.min(g.deadline ?? Infinity, fresh!);
-    else if (g.current === player && !g.settings.turn) g.deadline = null;
+    else if (awaited(g) === player && !g.settings.turn) g.deadline = null;
   }
   return 'done';
 }
@@ -326,8 +345,13 @@ function wake(g: Game, env: RulesEnv): Outcome {
   const at = wakeAt(g);
   if (at === null || env.now < at) return 'ignored';
   if (g.paused) return resume(g, env);
+  const chooser = choosing(g);
   if (g.phase === 'place') begin(g, env);
-  else {
+  else if (chooser !== null) {
+    // Out of time: they keep what they had.
+    swap(g, chooser, g.sides[chooser].offer!.id, null);
+    startClock(g, env);
+  } else {
     // Out of time: a shot at random, so that every match comes to an end.
     const { shots } = g.sides[otherOf(g.current)], free = Array.from({ length: CELLS }, (_, cell) => cell).filter((cell) => !shots.includes(cell));
     fire(g, free[env.randomInt(free.length)]!, true, env);

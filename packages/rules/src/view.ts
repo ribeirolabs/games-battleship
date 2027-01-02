@@ -1,6 +1,6 @@
 import { FLEET, shipAt, type Berth, type Fleet } from './board.ts';
 import type { Card, Glimpse, Offer, Trap } from './cards.ts';
-import { isSunk, pausesLeft, type Game, type Move, type Phase, type Player, type Side } from './game.ts';
+import { choosing, isSunk, pausesLeft, type Game, type Move, type Phase, type Player, type Side } from './game.ts';
 import type { Settings } from './settings.ts';
 
 /** One player's sea, as both may know it, plus `fleet` for whoever may see it. */
@@ -43,7 +43,9 @@ export interface GameView {
     /** Shots left, this one included. */
     shots: number;
   } | null;
-  /** Your cards. null in a match without them. `misses`: how many of MISSES_PER_CARD towards the next offer. */
+  /** The game waits for this player to choose what to give up for a new card. */
+  choosing: Player | null;
+  /** Your cards. null in a match without them. `misses`: how many of MISSES_PER_CARD towards the next one. */
   cards: { hand: Card[]; offer: Offer | null; misses: number } | null;
   /** Server time, ms. */
   deadline: number | null;
@@ -80,6 +82,7 @@ export function viewFor(g: Game, you: Player): GameView {
     settings: g.settings,
     seas: [sea(0), sea(1)],
     turn: g.phase === 'battle' ? { id: g.turn, player: g.current, mayPlay: g.settings.cards === 1 && g.mayPlay, shots: g.extra + 1 } : null,
+    choosing: choosing(g),
     cards: g.settings.cards ? { hand, offer, misses } : null,
     deadline: g.deadline,
     paused: g.paused && { by: g.paused.by, until: g.paused.until },
@@ -98,7 +101,7 @@ function glimpses({ seen, shots, moved }: Side, own: boolean): SeaView['seen'] {
 /** A move as `you` may hear of it: whole, without its secret, or not at all. */
 function tellable(move: Move, you: Player): Move[] {
   if (move.player === you) return [move];
-  if (move.type === 'picked') return [{ ...move, card: null }];
+  if (move.type === 'dealt') return [{ ...move, card: null }];
   // What they do next gives away the others anyway: only what was hidden stays a secret.
   if (move.type === 'card') return [{ ...move, card: move.hid ? null : move.card }];
   return move.type === 'revealed' && move.by === 'sonar' ? [] : [move];

@@ -11,10 +11,9 @@ import { hitsOn, otherOf, type Game, type GameRefusal, type Player, type Side } 
 export const CARDS = ['mirror', 'mines', 'manoeuvre', 'sonar', 'salvo'] as const;
 export type Card = (typeof CARDS)[number];
 
-/** So many shots in the water bring a choice of cards. */
+/** So many shots in the water bring a card. */
 export const MISSES_PER_CARD = 5;
 export const HAND_SIZE = 2;
-const OFFER_SIZE = 2;
 
 /** A card with what it needs. */
 export type Play =
@@ -25,8 +24,8 @@ export type Play =
   | { card: 'sonar'; cell: number }
   | { card: 'salvo' };
 
-/** Two different cards, of which the player may take one. Another `id` for every offer. */
-export interface Offer { id: number; cards: Card[] }
+/** A card that found the hand full. Another `id` for every offer. */
+export interface Offer { id: number; card: Card }
 
 /** Stays in the list after it was shot at. */
 export interface Trap { kind: 'mirror' | 'mine'; cell: number }
@@ -43,39 +42,27 @@ export interface StoredGlimpse extends Glimpse {
 
 // ---- Getting cards
 
+/** Every so many misses a card comes, drawn from those not in the hand. With a full hand the game waits for `swap`. */
 export function countMiss(g: Game, player: Player, randomInt: RandomInt): void {
-  if (!g.settings.cards) return;
-  g.sides[player].misses++;
-  deal(g, player, randomInt);
-}
-
-/** One offer at a time. Misses go on counting while the player has not chosen. */
-function deal(g: Game, player: Player, randomInt: RandomInt): void {
   const me = g.sides[player];
-  if (me.offer || me.misses < MISSES_PER_CARD) return;
+  if (!g.settings.cards || ++me.misses < MISSES_PER_CARD) return;
   me.misses -= MISSES_PER_CARD;
-  const deck = [...CARDS];
-  const cards = Array.from({ length: OFFER_SIZE }, () => deck.splice(randomInt(deck.length), 1)[0]!);
-  me.offer = { id: ++me.offers, cards };
-  g.moves.push({ type: 'offered', player });
+  const deck = CARDS.filter((card) => !me.hand.includes(card)), card = deck[randomInt(deck.length)]!, full = me.hand.length >= HAND_SIZE;
+  if (full) me.offer = { id: ++me.offers, card };
+  else me.hand.push(card);
+  g.moves.push({ type: 'dealt', player, card, full });
 }
 
-/** Allowed at any time in the battle, also in the other's turn, so that choosing holds nobody up. */
-export function pick(g: Game, player: Player, id: number, card: Card | null, drop: Card | null, randomInt: RandomInt): 'done' | 'ignored' | GameRefusal {
+/** The new card takes the place of `drop`, or goes away when that is null. */
+export function swap(g: Game, player: Player, id: number, drop: Card | null): 'done' | 'ignored' | GameRefusal {
   const me = g.sides[player];
   if (me.offer?.id !== id) return 'ignored';
-  if (card) {
-    if (!me.offer.cards.includes(card)) return 'bad-move';
-    if (drop) {
-      if (!me.hand.includes(drop)) return 'no-card';
-      me.hand.splice(me.hand.indexOf(drop), 1);
-    }
-    if (me.hand.length >= HAND_SIZE) return 'hand-full';
-    me.hand.push(card);
+  if (drop) {
+    if (!me.hand.includes(drop)) return 'no-card';
+    me.hand[me.hand.indexOf(drop)] = me.offer.card;
   }
   me.offer = null;
-  g.moves.push({ type: 'picked', player, took: card !== null, card });
-  deal(g, player, randomInt);
+  g.moves.push({ type: 'swapped', player, took: drop !== null });
   return 'done';
 }
 

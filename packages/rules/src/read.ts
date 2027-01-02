@@ -41,13 +41,13 @@ function readPlay(value: unknown): Play | null {
 /** An action from outside, already parsed from JSON. null when it is not one. Only known fields come through. */
 export function readAction(value: unknown): Action | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { type, fleet, ready, turn, cell, offer, card, drop, play, on } = value as Record<string, unknown>;
+  const { type, fleet, ready, turn, cell, offer, drop, play, on } = value as Record<string, unknown>;
   if (type === 'place') {
     const read = readFleet(fleet);
     return read && typeof ready === 'boolean' ? { type, fleet: read, ready } : null;
   }
   if (type === 'fire') return isTurn(turn) && isCell(cell) ? { type, turn, cell } : null;
-  if (type === 'pick') return isTurn(offer) && (card === null || isCard(card)) && (drop === null || isCard(drop)) ? { type, offer, card, drop } : null;
+  if (type === 'swap') return isTurn(offer) && (drop === null || isCard(drop)) ? { type, offer, drop } : null;
   if (type === 'pause') return typeof on === 'boolean' ? { type, on } : null;
   if (type === 'card') {
     const read = readPlay(play);
