@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { canHide, FLEET, hitsOn, isLegal, manoeuvresFor, otherOf, randomFleet, SIZE, squareAt, type Action, type Berth, type Card, type Fleet, type GameView, type Play, type SeaView } from '@batalha-naval/rules';
 import { CARD_TEXT, CardArt, cardNews, Hand } from './cards.tsx';
-import { Clock, Exit, FleetList, SmallSea, Sound } from './parts.tsx';
+import { Clock, Exit, FleetStrip, Sound, type Blow } from './parts.tsx';
 import type { Impact } from './scene/board.ts';
 import { sounds } from './scene/sounds.ts';
 import { cellsOfShip, nameOf, settle, SHIPS, type Shot } from './sea.ts';
@@ -38,18 +38,18 @@ export function Match(props: MatchProps) {
   const { view } = props, table = useTable();
   // The screens follow what is on the table, so that no text tells a shot before it lands.
   const [laid, setShown] = useState<GameView | null>(null), shown = laid ?? view, [said, setSaid] = useState<Said | null>(null);
-  const [card, setCard] = useState<News | null>(null), names = useRef(''), count = useRef(0);
+  const [fresh, setFresh] = useState<Said | null>(null), [card, setCard] = useState<News | null>(null), names = useRef(''), count = useRef(0);
   names.current = props.names[otherOf(view.you)]!;
   useEffect(() => {
     if (!table) return;
     table.forget();
-    table.onShown = setShown;
-    table.onImpact = (what, shot, mine) => { setCard(null); setSaid({ what, shot, mine }); };
+    table.onShown = (next) => { setShown(next); setFresh(null); };
+    table.onImpact = (what, shot, mine) => { setCard(null); setSaid({ what, shot, mine }); setFresh({ what, shot, mine }); };
     table.onCards = (next) => { const news = cardNews(next, names.current); if (news) setCard({ ...news, id: ++count.current }); };
     return () => { table.onShown = table.onImpact = table.onCards = () => {}; };
   }, [table]);
   useEffect(() => table?.show(view), [table, view]);
-  return shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} news={card} />;
+  return shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} fresh={fresh} news={card} />;
 }
 
 /** What a card just did. */
@@ -57,10 +57,11 @@ interface News { id: number; title: string; text: string }
 
 interface Said { what: Impact; shot: Shot; mine: boolean }
 
-function Bar({ title, note, tall = false, view, offset, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'onExit'> & { title: string; note: string; tall?: boolean; warning: string | null }) {
+/** `quiet`: only read aloud, because the table already shows it. */
+function Bar({ title, note, tall = false, quiet = false, brief = false, view, offset, warning, onExit }: Pick<MatchProps, 'view' | 'offset' | 'onExit'> & { title: string; note: string; tall?: boolean; quiet?: boolean; /** The title is only read aloud. */ brief?: boolean; warning: string | null }) {
   return (
     <div className="bar">
-      <div className={tall ? 'status tall' : 'status'} role="status"><h1>{title}</h1><p>{note}</p></div>
+      <div className={tall ? 'status tall' : quiet ? 'status hidden' : 'status'} role="status"><h1 className={brief ? 'hidden' : undefined}>{title}</h1><p>{note}</p></div>
       <span className="tools">{view.deadline !== null && <Clock until={view.deadline - offset} />}<Sound /><Exit warning={warning} onExit={onExit} /></span>
     </div>
   );
@@ -179,7 +180,13 @@ function playOf({ card, cells, ship, berth }: Playing): Play | null {
   }
 }
 
-function Battle({ view, shown, said, news, names, offset, act, problem, present, solo, warning, onExit, again }: MatchProps & { shown: GameView; said: Said | null; news: News | null }) {
+/** The sea with a shot that landed after `sea` was shown. `next`: the same sea, as new as it gets. */
+function withShot(sea: SeaView, { what, shot: { cell, sunk } }: Said, next: SeaView): SeaView {
+  if (what === 'miss') return sea;
+  return { ...sea, hits: sea.hits.includes(cell) ? sea.hits : [...sea.hits, cell], sunk: sea.sunk.map((berth, ship) => (what === 'sunk' && ship === sunk ? next.sunk[ship]! : berth)) };
+}
+
+function Battle({ view, shown, said, fresh, news, names, offset, act, problem, present, solo, warning, onExit, again }: MatchProps & { shown: GameView; said: Said | null; /** The same, until `shown` has it. */ fresh: Said | null; news: News | null }) {
   const { you, turn, seas, phase, winner, cards } = shown, table = useTable(), other = names[otherOf(you)]!, of = solo ? 'do computador' : `de ${other}`, theirs = seas[otherOf(you)], mine = seas[you];
   const [aimed, setAimed] = useState<number | null>(null), [sent, setSent] = useState<'shot' | 'card' | null>(null), [playing, setPlaying] = useState<Playing | null>(null);
   const yours = phase === 'battle' && shown === view && turn?.player === you, fired = (cell: number) => theirs.hits.includes(cell) || theirs.misses.includes(cell);
@@ -260,12 +267,18 @@ function Battle({ view, shown, said, news, names, offset, act, problem, present,
     sounds.aim();
   };
 
+  // The fleet of the board on the table: the one being shot at.
+  const home = fresh ? fresh.mine : phase === 'battle' && turn?.player !== you, side = home ? you : otherOf(you), sea = fresh ? withShot(seas[side], fresh, view.seas[side]) : seas[side];
+  const blow: Blow | null = said && said.mine === home && said.what !== 'miss' && sea.hits.includes(said.shot.cell) ? { sunk: said.what === 'sunk', cell: said.shot.cell, ship: said.what === 'sunk' ? said.shot.sunk : home ? mine.fleet!.findIndex((berth, ship) => cellsOfShip(ship, berth).includes(said.shot.cell)) : null } : null;
+
   const title = phase === 'finished' ? (winner === you ? 'Você venceu!' : 'Você perdeu') : turn?.player === you ? (turn.shots > 1 ? `Sua vez: ${turn.shots} tiros` : 'Sua vez') : solo ? 'Vez do rival' : `Vez de ${other}`;
+  // What nothing else on the screen tells.
+  const need = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : null);
   const shots = theirs.hits.length + theirs.misses.length;
-  const note = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
+  const note = need ?? (news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
   return (
     <Frame
-      top={<Bar title={title} note={note} view={view} offset={offset} warning={phase === 'finished' ? null : warning} onExit={onExit} />}
+      top={<Bar brief={phase !== 'finished'} quiet={phase !== 'finished' && !need} title={title} note={phase === 'finished' ? need ?? '' : note} view={view} offset={offset} warning={phase === 'finished' ? null : warning} onExit={onExit} />}
       panel={playing ? (
         <div className="panel playing">
           <div className="about"><CardArt card={playing.card} /><div><h2>{CARD_TEXT[playing.card].name}</h2><p>{stop ?? CARD_TEXT[playing.card].does}</p></div></div>
@@ -277,7 +290,7 @@ function Battle({ view, shown, said, news, names, offset, act, problem, present,
         </div>
       ) : (
         <div className={cards ? 'panel battle with-cards' : 'panel battle'}>
-          <div className="seas"><SmallSea sea={mine} /><FleetList title={`Frota ${of}`} sea={theirs} /></div>
+          <FleetStrip key={home ? 'mine' : 'theirs'} title={home ? 'Sua frota' : `Frota ${of}`} sea={sea} blow={blow} />
           <div className="controls">
             {cards && phase === 'battle' && <Hand cards={cards} onOpen={open} act={act} />}
             {phase === 'finished' ? (
@@ -285,9 +298,8 @@ function Battle({ view, shown, said, news, names, offset, act, problem, present,
                 <p>{shots} {shots === 1 ? 'tiro' : 'tiros'}, {shots ? Math.round((theirs.hits.length / shots) * 100) : 0}% de acerto</p>
                 <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
               </div>
-            ) : <button className="red big" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? 'Escolha uma casa' : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>}
+            ) : <button className="red big" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? (turn!.shots > 1 ? `Escolha uma casa: ${turn!.shots} tiros` : 'Escolha uma casa') : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>}
           </div>
-          <FleetList title="Sua frota" sea={mine} />
         </div>
       )}
     >
