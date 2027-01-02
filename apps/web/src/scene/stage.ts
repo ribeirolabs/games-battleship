@@ -148,9 +148,7 @@ export class Stage {
         sounds.play(own);
         this.theirs.aim([]);
         this.mine.aim([]);
-        // The page shows the card in real time, which this clock falls behind on a slow phone.
-        const shown = new Promise((done) => setTimeout(done, (own ? CARD_SHOWS.mine : CARD_SHOWS.theirs) * 1000));
-        await Promise.all([this.look(at, true), shown]);
+        await Promise.all([this.look(at, true), this.clock.wait(own ? CARD_SHOWS.mine : CARD_SHOWS.theirs)]);
         if (gone()) return;
         if (!card) await board.stir();
         else if (card === 'sonar') await board.sweep(own);
