@@ -64,6 +64,8 @@ button:disabled { cursor: default; opacity: .55; }
 /* Always as tall, or the board would change its size with the text. */
 .status h1 { font: 400 23px/1.25 var(--title); text-shadow: 0 2px 0 #0b2b6b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status p { height: 2.6em; overflow: hidden; text-shadow: 0 1px 0 #0b2b6b; }
+.status.tall h1 { white-space: normal; line-height: 1.12; }
+.status.tall p { height: 1.3em; white-space: nowrap; text-overflow: ellipsis; }
 .clock { min-width: 56px; height: 48px; padding: 0 8px; display: grid; place-items: center; border-radius: 14px; background: var(--deep); font-weight: 800; font-variant-numeric: tabular-nums; }
 .clock.late { background: #d8231b; }
 .ship { text-align: center; }
@@ -149,7 +151,7 @@ dialog h2 { font: 400 22px/1.15 var(--title); }
   .battle .fleet { display: none !important; }
   .panel.battle { display: block; }
   .ship { display: none; }
-  .panel:not(.battle) { grid-template-columns: 2fr 1fr; }
+  .panel:not(.battle) { grid-template-columns: 1fr 2fr; }
   .big { min-height: 48px; }
   .frame.aside { gap: 8px; }
   .title { font-size: 26px; }
