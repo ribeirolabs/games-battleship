@@ -51,7 +51,7 @@ export function Ending({ view, names, problem, solo, present, onExit, again, onB
               <dl>
                 <div><dd>{shots}</dd><dt>{shots === 1 ? 'tiro' : 'tiros'}</dt></div>
                 <div><dd>{Math.round((theirs.hits.length / shots) * 100)}%</dd><dt>de acerto</dt></div>
-                {won ? <div><dd>{afloat}</dd><dt>{afloat === 1 ? 'navio salvo' : 'navios salvos'}</dt></div> : <div><dd>{down}</dd><dt>{down === 1 ? 'navio afundado' : 'navios afundados'}</dt></div>}
+                {won ? <div><dd>{afloat}</dd><dt>{afloat === 1 ? 'navio salvo' : 'navios salvos'}</dt></div> : <div><dd>{down}</dd><dt>você afundou</dt></div>}
               </dl>
             )}
             {note && <p className="how">{note}</p>}

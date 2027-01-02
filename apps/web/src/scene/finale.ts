@@ -9,7 +9,7 @@ import { fall, smooth, spring, type Clock } from './clock.ts';
 import { CHIP, COLORS, DROP, paintShip, peg, plastic, shipModel, STAR, TILE } from './models.ts';
 import { sounds } from './sounds.ts';
 
-const SIDE = 9, TILES = SIDE * SIDE, TURN = -0.42, PEG_SIZE = 4.2, PEG_Y = 0.2, FLOAT = 0.1;
+const SIDE = 9, TILES = SIDE * SIDE, TURN = -0.42, PEG_SIZE = 4.2, PEG_Y = 0.95, FLOAT = 0.1;
 /** Around the peg, in the order of FLEET: x, z, and lying along z or not. */
 const SPOTS = [[0, -3.2, 0], [-3.2, 0.1, 1], [3.2, -0.2, 1], [-1.9, 3.3, 0], [1.8, 3.3, 0]] as const;
 const LOOKS = {
@@ -17,7 +17,7 @@ const LOOKS = {
   lost: { floor: ['#15163a', '#1a1c47'], tile: '#31509f', box: '#1c2c66', bits: ['#4b4f5c', '#8b95a5', COLORS.hit, '#31509f'] },
 };
 
-interface Ship { model: Group; x: number; z: number; /** Over or under where it floats. */ up: number; roll: number; pitch: number }
+interface Ship { model: Group; /** The model without the marks on it. */ hull: Group; x: number; z: number; /** Over or under where it floats. */ up: number; roll: number; pitch: number }
 
 /** A floor of wide rays, to be turned. */
 function rays(part: number): BufferGeometry {
@@ -42,7 +42,7 @@ export class Finale {
   private peg: Mesh;
   private t = 0;
   /** Since the peg came down, seconds. */
-  private shock = Infinity;
+  private shock = -Infinity;
   private bursts = 0;
   private next = Infinity;
   private gone = false;
@@ -62,7 +62,8 @@ export class Finale {
     this.peg.scale.setScalar(PEG_SIZE);
     this.peg.position.y = PEG_Y;
     this.ships = SPOTS.map(([x, z, down], ship) => {
-      const model = shipModel(ship), berth = (sea.fleet ?? sea.sunk)[ship];
+      const model = new Group(), hull = shipModel(ship), berth = (sea.fleet ?? sea.sunk)[ship];
+      model.add(hull);
       model.rotation.order = 'YXZ';
       model.rotation.y = down ? -Math.PI / 2 : 0;
       // It keeps the marks of the battle.
@@ -73,7 +74,7 @@ export class Finale {
         model.add(mark);
       });
       this.stand.add(model);
-      return { model, x, z, up: 0, roll: 0, pitch: 0 };
+      return { model, hull, x, z, up: 0, roll: 0, pitch: 0 };
     });
     this.lost = won ? sea.sunk.map((one) => one !== null) : FLEET.map(() => true);
     this.stand.rotation.y = TURN;
@@ -147,7 +148,7 @@ export class Finale {
   }
   private under(i: number, k: number): void {
     const ship = this.ships[i]!, side = i % 2 ? 1 : -1, half = FLEET[i]!.length / 2;
-    if (k > 0.35) paintShip(ship.model, 'sunk');
+    if (k > 0.35) paintShip(ship.hull, 'sunk');
     ship.pitch = side * (0.16 + 0.34 / half) * k;
     ship.roll = side * 0.22 * k;
     ship.up = -0.28 * k;
@@ -196,7 +197,7 @@ export class Finale {
       const side = this.bursts++ % 2 ? 1 : -1;
       this.next = this.t + 0.75;
       this.burst(side * 4.6, between(-3, 3), 34, 1);
-      sounds.pop();
+      sounds.popper();
     }
     const matrix = new Matrix4(), half = (SIDE - 1) / 2;
     for (let i = 0; i < TILES; i++) {

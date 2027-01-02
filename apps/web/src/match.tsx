@@ -57,7 +57,7 @@ export function Match(props: MatchProps) {
   // The boards can still be looked at from the last screen.
   const [back, setBack] = useState(false), over = shown.phase === 'finished';
   useEffect(() => { if (!over) setBack(false); }, [over]);
-  if (over && !back) return <Ending {...props} view={shown} onBoards={() => setBack(true)} />;
+  if (over && !back) return <Ending {...props} view={shown} onBoards={() => { setSaid(null); setCard(null); setBack(true); }} />;
   return (
     <>
       {shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} news={card} onResult={() => setBack(false)} />}
@@ -275,7 +275,7 @@ function Battle({ view, shown, said, news, names, offset, act, problem, present,
   };
 
   const title = phase === 'finished' ? (winner === you ? 'Você venceu!' : 'Você perdeu') : turn?.player === you ? (turn.shots > 1 ? `Sua vez: ${turn.shots} tiros` : 'Sua vez') : solo ? 'Vez do rival' : `Vez de ${other}`;
-  const note = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
+  const note = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : phase === 'finished' ? '' : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
   return (
     <Frame
       top={<Bar title={title} note={note} view={view} offset={offset} act={act} warning={phase === 'finished' ? null : warning} onExit={onExit} />}

@@ -77,7 +77,7 @@ export const sounds = {
   glass: () => { hiss('highpass', 4500, 7500, 0.35, 0.45); [2100, 2900, 3700, 2500].forEach((f, i) => tone('sine', f, f * 0.96, 0.25, 0.14, i * 0.05)); },
   falling: () => { tone('sine', 1900, 240, 0.55, 0.16, 0, 0.05); hiss('bandpass', 3000, 500, 0.5, 0.25, 0, 0.3); },
   glug: () => { [0, 0.16, 0.34].forEach((at, i) => tone('sine', 150 + i * 30, 320 + i * 40, 0.12, 0.28, at, 0.02)); hiss('lowpass', 500, 150, 0.7, 0.4, 0, 0.1); },
-  pop: () => { hiss('bandpass', 2200, 700, 0.09, 0.45); tone('triangle', 500, 900, 0.07, 0.15); },
+  popper: () => { hiss('bandpass', 2200, 700, 0.09, 0.45); tone('triangle', 500, 900, 0.07, 0.15); },
   /** The end of a match: a march with a chord on top, or the slide of a toy running out of battery. */
   finale: (won: boolean) => {
     if (!won) return [[392, 0], [370, 0.3], [349, 0.6], [330, 0.9]].forEach(([f, at], i) => { tone('triangle', f!, f! * (i === 3 ? 0.5 : 0.985), i === 3 ? 1.3 : 0.28, 0.32, 0.35 + at!); tone('square', f! / 2, (f! / 2) * (i === 3 ? 0.5 : 0.985), i === 3 ? 1.3 : 0.28, 0.06, 0.35 + at!); });
