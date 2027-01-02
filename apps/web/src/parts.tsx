@@ -1,5 +1,5 @@
 // The small pieces the screens share.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FLEET, type SeaView } from '@batalha-naval/rules';
 import { isMuted, setMuted } from './scene/sounds.ts';
 import { cellsOfShip, SHIPS } from './sea.ts';
@@ -61,27 +61,38 @@ const DECKS = [
 /** What a shot just did to a fleet. `ship`: null when nobody may know which one was hit. */
 export interface Blow { sunk: boolean; ship: number | null; cell: number }
 
-/** A fleet as its own ships, in two rows. Pegs show only where the one looking may know of them. */
+/** As long as the sinking in style.css, ms. */
+const SINKS = 1_300;
+
+/** The ships still at sea, as they look on the board. Pegs show only where the one looking may know of them. */
 export function FleetStrip({ title, sea, blow }: { title: string; sea: SeaView; blow: Blow | null }) {
   // Coming back to this fleet must not play an old blow again.
-  const [old] = useState(blow?.cell), fresh = blow && blow.cell !== old ? blow : null;
+  const [old] = useState(blow?.cell), fresh = blow && blow.cell !== old ? blow : null, jolted = !!fresh && fresh.ship === null;
+  // A ship that goes down leaves the tray after it was seen sinking.
+  const sinking = fresh?.sunk ? fresh.ship : null, [gone, setGone] = useState<number | null>(null);
+  useEffect(() => { if (sinking === null) return; const timer = setTimeout(() => setGone(sinking), SINKS); return () => clearTimeout(timer); }, [sinking]);
+  const here = FLEET.flatMap((_, ship) => (!sea.sunk[ship] || (ship === sinking && ship !== gone) ? [ship] : []));
+  const long = (ships: number[]) => ships.reduce((sum, ship) => sum + FLEET[ship]!.length, 0);
+  // All of them fill two rows: 5 and 4 cells, then 3, 3 and 2.
+  const rows = long(here) > 9 ? [here.filter((ship) => ship < 2), here.filter((ship) => ship >= 2)] : [here];
+  if (!here.length) return null;
   return (
-    <section className="fleet" aria-label={title}>
-      <ul key={fresh && fresh.ship === null ? fresh.cell : 'still'} className={fresh && fresh.ship === null ? 'jolted' : ''}>{FLEET.map(({ length }, ship) => {
-        const sunk = !!sea.sunk[ship], berth = sea.fleet?.[ship] ?? sea.sunk[ship], cells = berth ? cellsOfShip(ship, berth) : [], struck = fresh?.ship === ship ? fresh : null, hits = cells.filter((cell) => sea.hits.includes(cell)).length;
+    <section key={jolted ? fresh.cell : 'still'} className={jolted ? 'fleet jolted' : 'fleet'} aria-label={`${title}: ${here.length} no mar`} style={{ '--cells': Math.max(...rows.map(long)) } as CSSProperties}>
+      {rows.map((ships, row) => <ul key={row}>{ships.map((ship) => {
+        const { length } = FLEET[ship]!, berth = sea.fleet?.[ship] ?? sea.sunk[ship], cells = berth ? cellsOfShip(ship, berth) : [], struck = fresh?.ship === ship ? fresh : null, hits = cells.filter((cell) => sea.hits.includes(cell)).length;
         return (
-          <li key={struck ? `${ship}-${struck.cell}-${struck.sunk}` : ship} className={`${sunk ? 'sunk' : ''} ${struck ? (struck.sunk ? 'sinks' : 'struck') : ''}`} style={{ gridColumn: `span ${length}` }}>
-            <svg viewBox={`0 -10 ${length * 20} 20`} role="img" aria-label={`${SHIPS[ship]}${sunk ? ', afundado' : hits ? `, ${hits} de ${length} atingidas` : ''}`}>
+          <li key={struck ? `${ship}-${struck.cell}-${struck.sunk}` : ship} className={struck ? (struck.sunk ? 'sinks' : 'struck') : ''} style={{ '--length': length } as CSSProperties}>
+            <svg viewBox={`0 -10 ${length * 20} 20`} role="img" aria-label={`${SHIPS[ship]}${hits ? `, ${hits} de ${length} atingidas` : ''}`}>
               {/* A little wider than on the board, or they would be threads on a phone. */}
               <g transform="scale(1 1.3)"><path className="hull" d={HULLS[ship]} /><g className="deck">{DECKS[ship]}</g></g>
               {Array.from({ length }, (_, i) => {
-                const hit = sunk || (cells[i] !== undefined && sea.hits.includes(cells[i]!));
+                const hit = cells[i] !== undefined && sea.hits.includes(cells[i]!);
                 return <circle key={i} className={hit ? (struck?.cell === cells[i] ? 'peg new' : 'peg') : 'pit'} cx={i * 20 + 10} r={hit ? 6 : 3} />;
               })}
             </svg>
           </li>
         );
-      })}</ul>
+      })}</ul>)}
     </section>
   );
 }

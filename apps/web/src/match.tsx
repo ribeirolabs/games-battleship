@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { canHide, FLEET, hitsOn, isLegal, manoeuvresFor, otherOf, randomFleet, SIZE, squareAt, type Action, type Berth, type Card, type Fleet, type GameView, type Play, type SeaView } from '@batalha-naval/rules';
 import { CARD_TEXT, CardArt, cardNews, Hand, Played, type CardNews } from './cards.tsx';
+import { Ending } from './ending.tsx';
 import { Clock, Exit, FleetStrip, Sound, type Blow } from './parts.tsx';
 import { PauseButton, PauseScreen } from './pause.tsx';
+import { holdMusic, playMusic } from './music/music.ts';
 import type { Impact } from './scene/board.ts';
 import { sounds } from './scene/sounds.ts';
 import { cellsOfShip, nameOf, settle, SHIPS, type Shot } from './sea.ts';
@@ -53,9 +55,16 @@ export function Match(props: MatchProps) {
   const paused = !!view.paused;
   useEffect(() => { if (!paused || !laid) table?.show(view); }, [table, view]);
   useEffect(() => { if (!table) return; table.paused = paused; return () => { table.paused = false; }; }, [table, paused]);
+  // The boards can still be looked at from the last screen.
+  const [back, setBack] = useState(false), over = shown.phase === 'finished';
+  useEffect(() => { if (!over) setBack(false); }, [over]);
+  // Music until the last shot has landed.
+  useEffect(() => (over ? undefined : playMusic()), [over]);
+  useEffect(() => { holdMusic(paused); return () => holdMusic(false); }, [paused]);
+  if (over && !back) return <Ending {...props} view={shown} onBoards={() => { setSaid(null); setFresh(null); setCard(null); setBack(true); }} />;
   return (
     <>
-      {shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} fresh={fresh} news={card} />}
+      {shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} fresh={fresh} news={card} onResult={() => setBack(false)} />}
       {view.paused && <PauseScreen paused={view.paused} {...props} />}
     </>
   );
@@ -197,7 +206,7 @@ function withShot(sea: SeaView, { what, shot: { cell, sunk } }: Said, next: SeaV
   return { ...sea, hits: sea.hits.includes(cell) ? sea.hits : [...sea.hits, cell], sunk: sea.sunk.map((berth, ship) => (what === 'sunk' && ship === sunk ? next.sunk[ship]! : berth)) };
 }
 
-function Battle({ view, shown, said, fresh, news, names, offset, act, problem, present, solo, warning, onExit, again }: MatchProps & { shown: GameView; said: Said | null; /** The same, until `shown` has it. */ fresh: Said | null; news: News | null }) {
+function Battle({ view, shown, said, fresh, news, names, offset, act, problem, present, solo, warning, onExit, onResult }: MatchProps & { shown: GameView; said: Said | null; /** The same, until `shown` has it. */ fresh: Said | null; news: News | null; /** From the boards of a finished match. */ onResult(): void }) {
   const { you, turn, seas, phase, winner, cards } = shown, table = useTable(), other = names[otherOf(you)]!, of = solo ? 'do computador' : `de ${other}`, theirs = seas[otherOf(you)], mine = seas[you];
   const [aimed, setAimed] = useState<number | null>(null), [sent, setSent] = useState<'shot' | 'card' | null>(null), [playing, setPlaying] = useState<Playing | null>(null);
   const yours = phase === 'battle' && shown === view && turn?.player === you, fired = (cell: number) => theirs.hits.includes(cell) || theirs.misses.includes(cell);
@@ -285,8 +294,7 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
   const title = phase === 'finished' ? (winner === you ? 'Você venceu!' : 'Você perdeu') : turn?.player === you ? (turn.shots > 1 ? `Sua vez: ${turn.shots} tiros` : 'Sua vez') : solo ? 'Vez do rival' : `Vez de ${other}`;
   // What nothing else on the screen tells.
   const need = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : null);
-  const shots = theirs.hits.length + theirs.misses.length;
-  const note = need ?? (news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
+  const note = need ?? (news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : phase === 'finished' ? '' : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
   return (
     <Frame
       top={<Bar
@@ -303,12 +311,7 @@ function Battle({ view, shown, said, fresh, news, names, offset, act, problem, p
           </div>
         </div>
       ) : (
-        phase === 'finished' ? (
-          <div className="end">
-            <p>{shots} {shots === 1 ? 'tiro' : 'tiros'}, {shots ? Math.round((theirs.hits.length / shots) * 100) : 0}% de acerto</p>
-            <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
-          </div>
-        ) : (
+        phase === 'finished' ? <button className="yellow big" onClick={onResult}>Voltar ao resultado</button> : (
           <div className="battle">
             {cards && <Hand cards={cards} onOpen={open} act={act} />}
             <button className="red fire" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? (turn!.shots > 1 ? `Escolha uma casa: ${turn!.shots} tiros` : 'Escolha uma casa') : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>

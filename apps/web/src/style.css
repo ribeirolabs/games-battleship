@@ -69,30 +69,26 @@ button:disabled { cursor: default; opacity: .55; }
 .clock { min-width: 56px; height: 48px; padding: 0 8px; display: grid; place-items: center; border-radius: 14px; background: var(--deep); font-weight: 800; font-variant-numeric: tabular-nums; }
 .clock.late { background: #d8231b; }
 .ship { text-align: center; }
-/* Two rows, as high as the buttons next to them: 5 and 4 cells, then 3, 3 and 2. */
-.fleet { flex: 1; max-width: 232px; animation: swap .3s both; }
-.fleet ul { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px 0; }
-.fleet li { padding-right: 5px; }
+/* The ships still at sea, in a tray as high as the buttons next to it. --cells: of its longest row. */
+.fleet { flex: 0 1 calc(var(--cells) * 21px + 15px); min-height: 48px; display: grid; align-content: center; gap: 2px; padding: 3px 5px 3px 10px; border-radius: 14px; background: #0a2352; box-shadow: inset 0 3px 0 #00000055, 0 1px 0 #ffffff40; animation: swap .3s both; transition: flex-basis .3s; }
+.fleet ul { display: flex; }
+.fleet li { flex: none; width: calc(var(--length) / var(--cells) * 100%); padding-right: 5px; }
 .fleet svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 2px 0 #06183b88); }
 .hull { fill: #8b95a5; }
 .deck { fill: #c3cad5; }
 .pit { fill: #222a38; }
 .peg { fill: #ff3327; stroke: #7e0d0a; stroke-width: 1; }
-.sunk .hull { fill: #70303c; }
-.sunk .deck { fill: #93485a; }
-.sunk svg { filter: none; translate: 0 2px; }
-/* A hit jolts the ship, or the whole row when nobody may know which one it was. */
+/* A hit jolts the ship, or all of them when nobody may know which one it was. */
 .struck svg, .jolted svg { animation: jolt .5s both; }
 .jolted li:nth-child(even) svg { animation-delay: .05s; }
-.sinks svg { animation: sinks 1.1s both; }
-.sinks .hull, .sinks .deck { animation: burn 1.1s both; }
+.sinks svg { animation: sinks 1.3s both; }
+.sinks .hull, .sinks .deck { animation: burn 1.3s both; }
 .peg.new, .sinks .peg { transform-box: fill-box; transform-origin: center; animation: plug .4s both; }
 @keyframes swap { 0% { opacity: 0; translate: 0 8px; } }
 @keyframes jolt { 0% { translate: 0 0; rotate: 0deg; } 15% { translate: 0 -7px; rotate: -5deg; } 40% { translate: 0 3px; rotate: 4deg; } 65% { translate: 0 -2px; rotate: -2deg; } 100% { translate: 0 0; rotate: 0deg; } }
-@keyframes sinks { 0% { translate: 0 0; rotate: 0deg; scale: 1; } 15% { translate: 0 -10px; rotate: -6deg; scale: 1.15; } 35% { translate: 0 -4px; rotate: 5deg; scale: 1.1; } 75% { translate: 0 6px; rotate: 14deg; scale: .94; } 100% { translate: 0 2px; rotate: 0deg; scale: 1; } }
-@keyframes burn { 0%, 30% { fill: #ffcb1f; } 50% { fill: #ff8a1f; } }
+@keyframes sinks { 0% { translate: 0 0; rotate: 0deg; scale: 1; } 12% { translate: 0 -8px; rotate: -6deg; scale: 1.15; } 28% { translate: 0 -3px; rotate: 5deg; scale: 1.1; } 55% { translate: 0 0; rotate: 0deg; scale: 1; opacity: 1; } 100% { translate: 0 16px; rotate: 24deg; scale: .7; opacity: 0; } }
+@keyframes burn { 0%, 25% { fill: #ffcb1f; } 45% { fill: #ff8a1f; } 70%, 100% { fill: #8e1510; } }
 @keyframes plug { 0% { scale: 0; } 60% { scale: 1.6; } 100% { scale: 1; } }
-.end { display: grid; gap: 10px; text-align: center; }
 
 .shout { position: fixed; left: 0; right: 0; top: 34%; text-align: center; pointer-events: none; font: 400 min(15vw, 92px)/1 var(--title); color: #ffcb1f; text-shadow: 0 3px 0 #c98d05, 0 6px 0 #c98d05, 0 11px 0 #0b2b6b; animation: shout 1.5s both; }
 .shout small { display: block; margin-top: 14px; font-size: .36em; color: #fff; text-shadow: 0 3px 0 #0b2b6b; }
@@ -174,6 +170,37 @@ dialog h2 { font: 400 22px/1.15 var(--title); }
 body:has(.pause) :is(.fleet *, .shout, .played, .played *) { animation-play-state: paused !important; }
 .broken { position: fixed; inset: 0; display: grid; place-content: center; gap: 16px; padding: 24px; max-width: 480px; margin: auto; }
 
+/* The end of a match. The title waits for the peg of scene/finale.ts. */
+.ending { --line: #0b2b6b; --sweep: #ffcb1f; }
+.ending.lost { --line: #070822; --sweep: #15163a; }
+.verdict { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.verdict > div { min-height: calc(min(17vw, 11vh, 84px) * 1.9); }
+.verdict h1 { font: 400 min(17vw, 11vh, 84px)/.95 var(--title); }
+.verdict span { display: block; white-space: nowrap; }
+.verdict b { display: inline-block; font-weight: 400; text-shadow: 2px 0 var(--line), -2px 0 var(--line), 0 -2px var(--line), 2px 3px var(--line), -2px 3px var(--line), 0 6px var(--line), 2px 8px var(--line), -2px 8px var(--line); animation: stamp .5s calc(var(--i) * 45ms) both; }
+.won .verdict span + span b { animation: stamp .5s calc(var(--i) * 45ms) both, hop 2.4s calc(1.4s + var(--i) * 70ms) infinite; }
+.lost .verdict b { color: #c9d3ea; animation: slump .8s calc(var(--i) * 70ms) both; }
+/* The last letter comes loose. */
+.lost .verdict span + span b:last-child { color: #ff5a4c; transform-origin: 8% 84%; animation: slump .8s calc(var(--i) * 70ms) both, topple 1.5s 1.9s both; }
+.result { text-align: center; opacity: 0; }
+.told .result { animation: rise .5s .75s cubic-bezier(.2, 1.3, .4, 1) both; }
+.result dl { display: flex; gap: 8px; margin: 0; }
+.result dl div { flex: 1; display: flex; flex-direction: column; padding: 9px 4px 10px; border-radius: 14px; background: #0a2a63; }
+.told .result dl div { animation: pop .4s 1.05s both; }
+.told .result dl div:nth-child(2) { animation-delay: 1.17s; }
+.told .result dl div:nth-child(3) { animation-delay: 1.29s; }
+.result dd { margin: 0; font: 400 28px/1.1 var(--title); color: #ffcb1f; }
+.result dt { font-size: 14px; }
+.result .link { justify-self: center; }
+.sweep { position: fixed; inset: -12vh 0; background: var(--sweep); pointer-events: none; animation: sweep .85s both; }
+@keyframes sweep { 0% { translate: 0 115%; } 44%, 56% { translate: 0 0; } 100% { translate: 0 -115%; } }
+@keyframes stamp { 0% { opacity: 0; transform: translateY(-60px) scale(2.2) rotate(-14deg); } 45% { opacity: 1; transform: translateY(4px) scale(1.18, .78); } 70% { transform: translateY(-5px) scale(.95, 1.08); } 100% { transform: none; } }
+@keyframes hop { 0%, 24%, 100% { translate: 0; } 10% { translate: 0 -9px; } }
+@keyframes slump { 0% { opacity: 0; transform: translateY(-34px); } 40% { opacity: 1; transform: translateY(5px) rotate(3deg); } 100% { transform: none; } }
+@keyframes topple { 0% { rotate: 0deg; } 18% { rotate: -6deg; } 46% { rotate: 76deg; } 62% { rotate: 54deg; } 78% { rotate: 73deg; } 90% { rotate: 65deg; } 100% { rotate: 70deg; } }
+@keyframes rise { 0% { opacity: 0; translate: 0 70px; } 100% { opacity: 1; translate: 0; } }
+@keyframes pop { 0% { scale: .4; opacity: 0; } 60% { scale: 1.1; opacity: 1; } 100% { scale: 1; } }
+
 /* Side by side: the other's board and yours. */
 @media (min-aspect-ratio: 11/10) {
   .frame.aside { justify-content: center; align-items: flex-start; gap: 24px; padding-left: max(4vw, calc(env(safe-area-inset-left) + 14px)); }
@@ -200,3 +227,4 @@ body:has(.pause) :is(.fleet *, .shout, .played, .played *) { animation-play-stat
   .played { padding-bottom: 0; gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .chip.new, .shout, .fleet, .fleet * { animation: none !important; } .played > *, .played.theirs .flies { animation-name: appear; } .played .rays, .played .turns { animation: none !important; } .played .rays { display: none; } .theirs:not(.secret) .turns { transform: rotateY(180deg); } .switch input::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ending, .ending * { animation: none !important; } .told .result { opacity: 1; } .sweep { display: none; } }

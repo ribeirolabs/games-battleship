@@ -12,6 +12,7 @@ Visual "Maleta": o brinquedo de plástico dos anos 80, em 3D com three.js.
 | [`apps/web/src/match.tsx`](apps/web/src/match.tsx) | Posicionar a frota, batalha e fim. As outras telas: `app.tsx` (início) e `room-screen.tsx` (sala) |
 | [`apps/web/src/cards.tsx`](apps/web/src/cards.tsx) | As cartas: desenhos, textos, a mão e a escolha. Jogar uma delas no tabuleiro fica em `match.tsx` |
 | [`apps/web/src/scene`](apps/web/src/scene) | A mesa em 3D. `stage.ts` cuida da câmera e da fila de jogadas, `board.ts` de um tabuleiro e seus efeitos, `sounds.ts` dos sons, feitos na hora |
+| [`apps/web/src/music`](apps/web/src/music) | A música da partida, também feita na hora. `tune.ts` tem as melodias, quem toca e a ordem, que muda sempre; `music.ts` toca, para no pause e abaixa nas explosões |
 | [`apps/web/server`](apps/web/server) | O Worker da Cloudflare |
 
 ## Rodar
