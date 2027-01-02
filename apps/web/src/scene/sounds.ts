@@ -1,13 +1,17 @@
-// Every sound is made on the spot: there are no audio files.
+// Every sound is made on the spot: there are no audio files. The music is in ../music.
+import { hush, silence, wakeMusic } from '../music/music.ts';
+
 const KEY = 'batalha-naval:mudo';
 let context: AudioContext | undefined, out: GainNode | undefined, noise: AudioBuffer | undefined;
 let muted = false;
 try { muted = localStorage.getItem(KEY) === '1'; } catch { /* Storage may be blocked. */ }
+silence(muted);
 
 export const isMuted = () => muted;
 export function setMuted(next: boolean): void {
   muted = next;
   if (out) out.gain.value = muted ? 0 : 0.8;
+  silence(muted);
   try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch { /* It lasts until the page closes. */ }
 }
 
@@ -24,6 +28,7 @@ export function wakeSound(): void {
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
   if (context.state !== 'running') context.resume().catch(() => {});
+  wakeMusic();
 }
 
 function swell(at: number, volume: number, attack: number, length: number): GainNode {
@@ -66,7 +71,7 @@ export const sounds = {
   launch: () => { hiss('lowpass', 1600, 120, 0.3, 0.6); tone('sine', 190, 50, 0.22, 0.4); tone('sine', 1500, 420, 0.62, 0.08, 0, 0.1); },
   peg: () => { hiss('bandpass', 2600, 900, 0.05, 0.8); tone('triangle', 320, 120, 0.1, 0.7); },
   splash: () => { tone('sine', 260, 70, 0.16, 0.5); hiss('bandpass', 500, 2400, 0.5, 0.6, 0.02, 0.05); hiss('highpass', 2500, 5000, 0.7, 0.13, 0.25, 0.1); },
-  boom: (volume: number) => { hiss('lowpass', 2600, 70, 0.9, volume); tone('sine', 130, 30, 0.6, volume * 0.9); hiss('highpass', 3000, 900, 0.12, volume * 0.5); },
+  boom: (volume: number) => { hush(0.35, 1); hiss('lowpass', 2600, 70, 0.9, volume); tone('sine', 130, 30, 0.6, volume * 0.9); hiss('highpass', 3000, 900, 0.12, volume * 0.5); },
   card: () => { hiss('highpass', 3000, 6000, 0.09, 0.25); tone('triangle', 520, 780, 0.1, 0.3, 0.05); },
   /** A card comes down on the table. The other's is a warning. */
   play: (own: boolean) => { hiss('bandpass', 700, 3200, 0.28, 0.5, 0, 0.12); (own ? [392, 587] : [330, 247, 330]).forEach((f, i) => tone('square', f, f, 0.16, 0.07, 0.25 + i * 0.13)); tone('triangle', 200, 70, 0.16, 0.6, 0.25); },
@@ -76,5 +81,5 @@ export const sounds = {
   ping: () => { tone('sine', 1180, 1150, 1.1, 0.35); tone('sine', 1180, 1150, 0.9, 0.12, 0.35); },
   glass: () => { hiss('highpass', 4500, 7500, 0.35, 0.45); [2100, 2900, 3700, 2500].forEach((f, i) => tone('sine', f, f * 0.96, 0.25, 0.14, i * 0.05)); },
   /** A fanfare, or its sad sister. */
-  sunk: (good: boolean) => (good ? [392, 523, 659, 784, 1047] : [392, 349, 311, 262]).forEach((f, i, all) => tone('triangle', f, f * (good ? 1.005 : 0.98), i === all.length - 1 ? 0.5 : 0.16, 0.3, i * (good ? 0.085 : 0.13))),
+  sunk: (good: boolean) => { hush(0.15, 1.6); (good ? [392, 523, 659, 784, 1047] : [392, 349, 311, 262]).forEach((f, i, all) => tone('triangle', f, f * (good ? 1.005 : 0.98), i === all.length - 1 ? 0.5 : 0.16, 0.3, i * (good ? 0.085 : 0.13))); },
 };

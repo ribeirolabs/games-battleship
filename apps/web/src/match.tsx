@@ -3,6 +3,7 @@ import { canHide, FLEET, hitsOn, isLegal, manoeuvresFor, otherOf, randomFleet, S
 import { CARD_TEXT, CardArt, cardNews, Hand, Played, type CardNews } from './cards.tsx';
 import { Clock, Exit, FleetList, SmallSea, Sound } from './parts.tsx';
 import { PauseButton, PauseScreen } from './pause.tsx';
+import { holdMusic, playMusic } from './music/music.ts';
 import type { Impact } from './scene/board.ts';
 import { sounds } from './scene/sounds.ts';
 import { cellsOfShip, nameOf, settle, SHIPS, type Shot } from './sea.ts';
@@ -53,6 +54,10 @@ export function Match(props: MatchProps) {
   const paused = !!view.paused;
   useEffect(() => { if (!paused || !laid) table?.show(view); }, [table, view]);
   useEffect(() => { if (!table) return; table.paused = paused; return () => { table.paused = false; }; }, [table, paused]);
+  // Until the last shot has landed.
+  const over = shown.phase === 'finished';
+  useEffect(() => (over ? undefined : playMusic()), [over]);
+  useEffect(() => { holdMusic(paused); return () => holdMusic(false); }, [paused]);
   return (
     <>
       {shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} news={card} />}
