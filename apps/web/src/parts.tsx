@@ -4,7 +4,7 @@ import { CELLS, FLEET, SIZE, type SeaView } from '@batalha-naval/rules';
 import { isMuted, setMuted } from './scene/sounds.ts';
 import { cellsOfShip, SHIPS } from './sea.ts';
 
-const Icon = ({ children }: { children: ReactNode }) => <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+export const Icon = ({ children }: { children: ReactNode }) => <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 
 export const Title = () => <h1 className="title">Batalha <span>Naval</span></h1>;
 

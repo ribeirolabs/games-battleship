@@ -51,6 +51,7 @@ export function playLocal({ game, level }: Standing, random: RandomInt = randomI
     clearTimeout(thinking);
     const at = wakeAt(game);
     if (at !== null) clock = setTimeout(() => run(null), Math.max(0, at - Date.now()) + 5);
+    if (game.paused) return;
     const theirs = viewFor(game, COMPUTER);
     if (theirs.phase === 'place') {
       const placing = decide(theirs, level, random);

@@ -33,5 +33,8 @@ export function readSettings(value: unknown): Settings | null {
   return out;
 }
 
+/** With a clock, each player may pause this many times in a match, and a pause ends by itself after this long. Without one there is no limit. */
+export const PAUSES = 2, PAUSE_SECONDS = 120;
+
 /** An absent player's turn plays itself after this long. */
 export const AWAY_SECONDS = 5;
