@@ -3,8 +3,9 @@ import { Color, DirectionalLight, Mesh, MathUtils, PCFShadowMap, PerspectiveCame
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SIZE, type Fleet, type GameView, type SeaView } from '@batalha-naval/rules';
 import { CARD_SHOWS, newShots, type Shot } from '../sea.ts';
-import { Board, type Impact } from './board.ts';
+import { Board, type Impact, type Jolt } from './board.ts';
 import { Clock, smooth } from './clock.ts';
+import { Finale } from './finale.ts';
 import { COLORS, plastic } from './models.ts';
 import { sounds } from './sounds.ts';
 
@@ -14,12 +15,12 @@ interface Pose { at: Vector3; to: Vector3; shiftX: number; shiftY: number }
 /** What the page covers, px. */
 export interface Insets { top: number; right: number; bottom: number; left: number }
 
-/** The pace of a battle, seconds. To see what a shot did, to go from one board to the other, and to find one's way there before the next shot. */
-const LINGER = 0.9, CROSSING = 1, SETTLE = 0.9;
+/** The pace of a battle, seconds. To find the ships one missed, at the end. To see what a shot did, to go from one board to the other, and to find one's way there before the next shot. */
+const LAST_LOOK = 1.5, LINGER = 0.9, CROSSING = 1, SETTLE = 0.9;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 /** How much of the home board is turned, and the camera's height angle. */
-const HOME_TURN = -0.5, HOME_ANGLE = 0.78, PLAY_ANGLE = 1.1;
+const HOME_TURN = -0.5, HOME_ANGLE = 0.78, PLAY_ANGLE = 1.1, END_ANGLE = 0.68;
 
 export class Stage {
   private clock = new Clock();
@@ -27,6 +28,7 @@ export class Stage {
   private scene = new Scene();
   private camera = new PerspectiveCamera(30, 1, 2, 120);
   private sun = new DirectionalLight('#fff4e0', 1.75);
+  private jolt: Jolt;
   readonly mine: Board;
   readonly theirs: Board;
   private shot: Look = 'home';
@@ -40,6 +42,8 @@ export class Stage {
   /** The animations stand still where they are. */
   paused = false;
   private shown: GameView | null = null;
+  /** Away from the boards, which stay as they are. */
+  private finale: Finale | null = null;
   private waiting: GameView[] = [];
   private playing = false;
   /** When the camera got to where it is, ms. */
@@ -76,12 +80,12 @@ export class Stage {
     const table = new Mesh(new PlaneGeometry(200, 200).rotateX(-Math.PI / 2), plastic(COLORS.table, 0.8));
     table.position.y = -1.3;
     table.receiveShadow = true;
-    const jolt = {
+    this.jolt = {
       shake: (force: number) => { if (!calm.matches) this.shaking = Math.max(this.shaking, force); },
       flash: (force: number) => { if (!calm.matches) this.onFlash(force); },
     };
-    this.mine = new Board(this.clock, jolt);
-    this.theirs = new Board(this.clock, jolt);
+    this.mine = new Board(this.clock, this.jolt);
+    this.theirs = new Board(this.clock, this.jolt);
     scene.add(sun, sun.target, table, this.mine.group, this.theirs.group);
     addEventListener('resize', () => this.layout(false));
     requestAnimationFrame((now) => { this.last = now; this.frame(now); });
@@ -102,6 +106,8 @@ export class Stage {
     this.shown = null;
     this.waiting = [];
     this.playing = false;
+    this.finale?.dispose();
+    this.finale = null;
     this.mine.clear();
     this.theirs.clear();
     this.dirty = true;
@@ -171,6 +177,8 @@ export class Stage {
       await this.look('theirs', true);
       await this.theirs.reveal(view.seas[other].fleet!);
       if (gone()) return;
+      await this.clock.wait(LAST_LOOK);
+      if (gone()) return;
     }
     const next = view.turn && (view.turn.player === you ? 'theirs' : 'mine');
     // Nobody can follow a board that leaves as soon as the shot lands.
@@ -189,6 +197,23 @@ export class Stage {
   /** Turns to one of the boards while a card is being placed. */
   peek(look: 'mine' | 'theirs'): void { if (!this.playing) void this.look(look, true); }
   setFleet(fleet: Fleet, held: number | null = null): void { fleet.forEach((berth, ship) => this.mine.move(ship, berth, held === ship)); }
+
+  /** Leaves the boards for the scene that ends the match. `sea`: yours. */
+  showEnd(sea: SeaView, won: boolean, landed: () => void): void {
+    this.finale?.dispose();
+    this.finale = new Finale(this.clock, this.jolt, sea, won, calm.matches);
+    this.finale.group.position.x = 200;
+    this.scene.add(this.finale.group);
+    void this.layout(false);
+    void this.finale.play(landed);
+  }
+  /** Back to the boards, as the match left them. */
+  leaveEnd(): void {
+    if (!this.finale) return;
+    this.finale.dispose();
+    this.finale = null;
+    void this.layout(false);
+  }
 
   // ---- The camera
 
@@ -221,8 +246,8 @@ export class Stage {
     theirs.group.visible = shot !== 'mine' || this.battle;
     mine.group.updateMatrixWorld();
     theirs.group.updateMatrixWorld();
-    const corners = (wide ? [theirs, mine] : [shot === 'mine' ? mine : theirs]).flatMap(({ group }) => [[-6.3, -6.3], [5.75, -6.3], [-6.3, 5.75], [5.75, 5.75]].map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(group.matrixWorld)));
-    const from = this.pose, to = this.fit(corners, shot === 'home' ? HOME_ANGLE : PLAY_ANGLE, w - insets.left - insets.right, h - insets.top - insets.bottom);
+    const corners = this.finale ? this.finale.corners : (wide ? [theirs, mine] : [shot === 'mine' ? mine : theirs]).flatMap(({ group }) => [[-6.3, -6.3], [5.75, -6.3], [-6.3, 5.75], [5.75, 5.75]].map(([x, z]) => new Vector3(x, 0, z).applyMatrix4(group.matrixWorld)));
+    const from = this.pose, to = this.fit(corners, this.finale ? END_ANGLE : shot === 'home' ? HOME_ANGLE : PLAY_ANGLE, w - insets.left - insets.right, h - insets.top - insets.bottom);
     const flight = ++this.flight;
     this.dirty = true;
     if (!moves || calm.matches) { this.pose = to; return; }
@@ -270,12 +295,13 @@ export class Stage {
     const dt = this.paused ? 0 : Math.min(0.05, (now - this.last) / 1000), swaying = this.shot === 'home' && !calm.matches;
     this.last = now;
     // Nothing moves for most of a match: then nothing is drawn, and the battery lasts.
-    const moving = this.dirty || (!this.paused && (this.clock.busy || this.mine.busy || this.theirs.busy || this.shaking > 0.002 || swaying));
+    const moving = this.dirty || (!this.paused && (this.clock.busy || this.mine.busy || this.theirs.busy || (this.finale && !calm.matches) || this.shaking > 0.002 || swaying));
     if (!moving) return;
     this.dirty = false;
     const felt = this.clock.step(dt);
     this.mine.step(felt);
     this.theirs.step(felt);
+    this.finale?.step(felt);
     this.shaking *= Math.exp(-7 * dt);
     if (swaying) this.theirs.group.rotation.y = HOME_TURN + Math.sin(now / 2600) * 0.1;
     const { camera, pose, sun } = this, t = now / 1000, w = innerWidth, h = innerHeight, force = this.shaking;

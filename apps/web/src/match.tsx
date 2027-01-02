@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { canHide, FLEET, hitsOn, isLegal, manoeuvresFor, otherOf, randomFleet, SIZE, squareAt, type Action, type Berth, type Card, type Fleet, type GameView, type Play, type SeaView } from '@batalha-naval/rules';
 import { CARD_TEXT, CardArt, cardNews, Hand, Played, type CardNews } from './cards.tsx';
+import { Ending } from './ending.tsx';
 import { Clock, Exit, FleetList, SmallSea, Sound } from './parts.tsx';
 import { PauseButton, PauseScreen } from './pause.tsx';
 import type { Impact } from './scene/board.ts';
@@ -53,9 +54,13 @@ export function Match(props: MatchProps) {
   const paused = !!view.paused;
   useEffect(() => { if (!paused || !laid) table?.show(view); }, [table, view]);
   useEffect(() => { if (!table) return; table.paused = paused; return () => { table.paused = false; }; }, [table, paused]);
+  // The boards can still be looked at from the last screen.
+  const [back, setBack] = useState(false), over = shown.phase === 'finished';
+  useEffect(() => { if (!over) setBack(false); }, [over]);
+  if (over && !back) return <Ending {...props} view={shown} onBoards={() => setBack(true)} />;
   return (
     <>
-      {shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} news={card} />}
+      {shown.phase === 'place' ? <Placing {...props} laid={!!laid} /> : <Battle {...props} shown={shown} said={said} news={card} onResult={() => setBack(false)} />}
       {view.paused && <PauseScreen paused={view.paused} {...props} />}
     </>
   );
@@ -188,7 +193,7 @@ function playOf({ card, cells, ship, berth }: Playing): Play | null {
   }
 }
 
-function Battle({ view, shown, said, news, names, offset, act, problem, present, solo, warning, onExit, again }: MatchProps & { shown: GameView; said: Said | null; news: News | null }) {
+function Battle({ view, shown, said, news, names, offset, act, problem, present, solo, warning, onExit, onResult }: MatchProps & { shown: GameView; said: Said | null; news: News | null; /** From the boards of a finished match. */ onResult(): void }) {
   const { you, turn, seas, phase, winner, cards } = shown, table = useTable(), other = names[otherOf(you)]!, of = solo ? 'do computador' : `de ${other}`, theirs = seas[otherOf(you)], mine = seas[you];
   const [aimed, setAimed] = useState<number | null>(null), [sent, setSent] = useState<'shot' | 'card' | null>(null), [playing, setPlaying] = useState<Playing | null>(null);
   const yours = phase === 'battle' && shown === view && turn?.player === you, fired = (cell: number) => theirs.hits.includes(cell) || theirs.misses.includes(cell);
@@ -270,7 +275,6 @@ function Battle({ view, shown, said, news, names, offset, act, problem, present,
   };
 
   const title = phase === 'finished' ? (winner === you ? 'Você venceu!' : 'Você perdeu') : turn?.player === you ? (turn.shots > 1 ? `Sua vez: ${turn.shots} tiros` : 'Sua vez') : solo ? 'Vez do rival' : `Vez de ${other}`;
-  const shots = theirs.hits.length + theirs.misses.length;
   const note = problem ?? (!present ? (phase === 'finished' ? `${other} saiu da partida` : `${other} está sem sinal`) : placing && !sent ? ASKS[placing.card] : news ? `${news.title.replace('!', '')}: ${news.text}` : said ? tell(said, other) : turn?.player === you ? 'Toque numa casa para mirar' : `${other} está mirando…`);
   return (
     <Frame
@@ -290,10 +294,7 @@ function Battle({ view, shown, said, news, names, offset, act, problem, present,
           <div className="controls">
             {cards && phase === 'battle' && <Hand cards={cards} onOpen={open} act={act} />}
             {phase === 'finished' ? (
-              <div className="end">
-                <p>{shots} {shots === 1 ? 'tiro' : 'tiros'}, {shots ? Math.round((theirs.hits.length / shots) * 100) : 0}% de acerto</p>
-                <div className="row"><button className="blue" onClick={onExit}>Sair</button>{again}</div>
-              </div>
+              <button className="yellow big" onClick={onResult}>Voltar ao resultado</button>
             ) : <button className="red big" disabled={target === null || !!sent} onClick={fire}>{sent ? (sent === 'card' ? 'Jogando a carta…' : 'Fogo!') : !yours ? 'Espere a sua vez' : over === null ? 'Escolha uma casa' : target === null ? `Já atirou em ${nameOf(over)}` : `Atirar em ${nameOf(target)}`}</button>}
           </div>
           <FleetList title="Sua frota" sea={mine} />
