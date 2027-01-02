@@ -144,6 +144,11 @@ dialog { max-height: calc(100% - 24px); overflow: auto; width: min(360px, calc(1
 dialog[open] { display: grid; gap: 14px; }
 dialog::backdrop { background: #06183bb0; }
 dialog h2 { font: 400 22px/1.15 var(--title); }
+.pause { text-align: center; }
+.pause[open] { padding: 24px 20px 26px; }
+/* A pause is no time to study the board when someone is waiting. */
+.pause.covers::backdrop { background: #0c3077; }
+body:has(.pause) :is(.shout, .played, .played *) { animation-play-state: paused !important; }
 .broken { position: fixed; inset: 0; display: grid; place-content: center; gap: 16px; padding: 24px; max-width: 480px; margin: auto; }
 
 /* Side by side: the other's board and yours, so the small one is not needed. */

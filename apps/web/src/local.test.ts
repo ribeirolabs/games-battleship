@@ -56,3 +56,16 @@ test('with a clock, the match goes on by itself', () => {
   vi.advanceTimersByTime(3 * 60 * 60_000);
   expect(match.view().phase).toBe('finished');
 });
+
+test('paused, the computer waits for as long as it takes', () => {
+  const match = playLocal(newMatch(SOLO_SETTINGS, 'easy'));
+  match.act({ type: 'place', fleet: match.view().seas[0].fleet!, ready: true });
+  for (let cell = 0; match.view().turn!.player === 0; cell++) match.act({ type: 'fire', turn: match.view().turn!.id, cell });
+  const { turn } = match.view();
+  match.act({ type: 'pause', on: true });
+  vi.advanceTimersByTime(60 * 60_000);
+  expect(match.view()).toMatchObject({ turn, paused: { by: 0, until: null }, pauses: null });
+  match.act({ type: 'pause', on: false });
+  vi.advanceTimersByTime(2_000);
+  expect(match.view().turn).not.toEqual(turn);
+});

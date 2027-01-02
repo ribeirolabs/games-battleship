@@ -1,6 +1,6 @@
 import { FLEET, shipAt, type Berth, type Fleet } from './board.ts';
 import type { Card, Glimpse, Offer, Trap } from './cards.ts';
-import { isSunk, type Game, type Move, type Phase, type Player, type Side } from './game.ts';
+import { isSunk, pausesLeft, type Game, type Move, type Phase, type Player, type Side } from './game.ts';
 import type { Settings } from './settings.ts';
 
 /** One player's sea, as both may know it, plus `fleet` for whoever may see it. */
@@ -47,6 +47,10 @@ export interface GameView {
   cards: { hand: Card[]; offer: Offer | null; misses: number } | null;
   /** Server time, ms. */
   deadline: number | null;
+  /** The game stands still until `by` goes on, or until then (server time, ms). */
+  paused: { by: Player; until: number | null } | null;
+  /** How many times you may still pause. null: no limit. */
+  pauses: number | null;
   /** In `finished`. */
   winner: Player | null;
   moves: Move[];
@@ -78,6 +82,8 @@ export function viewFor(g: Game, you: Player): GameView {
     turn: g.phase === 'battle' ? { id: g.turn, player: g.current, mayPlay: g.settings.cards === 1 && g.mayPlay, shots: g.extra + 1 } : null,
     cards: g.settings.cards ? { hand, offer, misses } : null,
     deadline: g.deadline,
+    paused: g.paused && { by: g.paused.by, until: g.paused.until },
+    pauses: pausesLeft(g, you),
     winner: g.winner,
     moves: g.moves.flatMap((move) => tellable(move, you)),
   };
